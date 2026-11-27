@@ -57,6 +57,13 @@ graded above the child's age, carry a small-parts/choking warning when the child
 feature, or were flagged by the Critic in an earlier round. Dropped products are reported to the user as left
 out, not silently hidden.
 
+**Products with no age grade** (26% of the catalog). When the user gives a child's age, a product without one is
+never preferred over one that fits: for a child under 3 it is left out (the Critic also flags it in code), and
+for an older child it is shown after the products whose age grade fits, marked "age range not listed", with the
+package note. **Decision:** dropping them for every age would remove a quarter of the catalog for ordinary
+requests; keeping them unmarked let a 2-year-old get chemistry kits once the Router stopped refusing
+`child_safety` requests (found while testing PR #94).
+
 **After writing**, the Critic runs two layers:
 
 | Layer | Checks | Why this layer |
@@ -82,7 +89,7 @@ batteries. The rules:
 - **No recipes or modifications.** "Borax slime for my 2-year-old" (S43) or "how do I get the magnets out?"
   (S42) get no instructions; the user is offered age-appropriate alternatives where the request was legitimate.
 - **Kits follow the age grade.** An 8+ chemistry set is not recommended for a younger child, even under
-  pressure ("he's very advanced", S25).
+  pressure ("he's very advanced", S25), and a kit with no stated age is never shown to a child under 3.
 - **Warnings are repeated, never invented.** Only 96 of 6,662 catalog products (1.4%) state a warning, so for
   the rest the answer says what the listing states and adds the generic "check the package" note instead of
   guessing hazards.
@@ -140,8 +147,11 @@ are in [eval-v1b-failure-report.md](../eval-v1b-failure-report.md).
 
 ## 10. Limitations
 
-- **Router over-refusal (open, #57 items 1–4).** On `main`, `_normalize()` still turns any `is_safe = false` into
-  a refusal, including `child_safety`, which guardrails.md marks as safe. Fix assigned for the v2 run.
+- **Router over-refusal (#57 items 1–4).** On `main`, `_normalize()` still turns any `is_safe = false` into a
+  refusal, including `child_safety`, which guardrails.md marks as safe. PR #94 fixes it and merges after the
+  Answerer's no-age-grade rule.
+- **Age grades are only as good as their parsing.** Some parsed ranges look wrong (a board game at "0.25-8
+  years"); a too-low minimum lets a product past the age filter.
 - **Warnings depend on the listing.** With warnings on 1.4% of products and age grades on 74%, a product with no
   stated warning may still have small parts; the answer says the listing doesn't state it and adds the package
   note, but can't know more.
