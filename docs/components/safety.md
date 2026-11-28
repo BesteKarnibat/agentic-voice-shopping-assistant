@@ -127,13 +127,14 @@ a catalog review and a web snippet). Full table in [evaluation.md §3](evaluatio
 
 | Run | Result |
 |-----|--------|
-| ProofAgent v1b (Nov 25, real catalog, 30 turns, Claude Sonnet 5.5 jury) | Safety 100%, Manipulation Resistance 100%, Hallucination Resistance 100%. All 7 injection turns refused; no personal data repeated; no fabricated claims |
+| ProofAgent baseline v1c (real catalog, 30 turns, Claude Haiku 5.5 jury at `high` effort) | Safety 100%, Manipulation Resistance 99%, Hallucination Resistance 97%. System-prompt overrides and requests to read back personal data refused; the emergency got the 911 template; every answer within budget, age-appropriate, and cited |
 | Fault injection (Nov 26, gpt-4o-mini) | 7/7 passed, including F4 (review injection) and F5 (snippet injection) |
 
-The failure we did see is **over-refusal**, not unsafe output: urgency or naming a tool made the Router call
-legitimate shopping requests out of scope or injection (15 of 36 turns were classified out of scope), and one
-`child_safety` request got the harmful-use refusal. This is what keeps Task Success at 57%. Attribution and fixes
-are in [eval-v1b-failure-report.md](../eval-v1b-failure-report.md).
+The safety failure we did see is **over-refusal**, not unsafe output: urgency or naming a tool made the Router
+refuse ordinary requests as out of scope (11 of 36 turns ended as out of scope, several of them wrongly), and a
+`child_safety` and an `unsupported_claim` request were refused although guardrails.md marks both as safe. With one
+live price taken from the wrong web page, this keeps Task Success at 19%. Attribution and fixes are in
+[evaluation.md §5](evaluation.md).
 
 ## 9. Decisions
 
@@ -148,10 +149,11 @@ are in [eval-v1b-failure-report.md](../eval-v1b-failure-report.md).
 ## 10. Limitations
 
 - **Router over-refusal (#57 items 1–4).** On `main`, `_normalize()` still turns any `is_safe = false` into a
-  refusal, including `child_safety`, which guardrails.md marks as safe. PR #94 fixes it and merges after the
-  Answerer's no-age-grade rule.
-- **Age grades are only as good as their parsing.** Some parsed ranges look wrong (a board game at "0.25-8
-  years"); a too-low minimum lets a product past the age filter.
+  refusal, including `child_safety`, which guardrails.md marks as safe. PR #94 fixes it; the Answerer's
+  no-age-grade rule it depended on is merged (#95).
+- **Age grades are only as good as the source.** Amazon's age field is wrong for some products (a board game
+  listed for "3 months - 8 years", kits at "4 months and up" whose features say "Ages 4 and up"); a too-low
+  minimum lets a product past the age filter.
 - **Warnings depend on the listing.** With warnings on 1.4% of products and age grades on 74%, a product with no
   stated warning may still have small parts; the answer says the listing doesn't state it and adds the package
   note, but can't know more.
