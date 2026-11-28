@@ -128,6 +128,9 @@ def _text_bounds(text):
     return None
 
 
+MONTHS_AGE_RE = re.compile(r"\bages?:?\s*\d{1,2}\s*(?:\+|(?:-|to)\s*\d{1,2})?\s*(?:months?|mos?\b)", re.I)
+
+
 def age_bounds(age_range, text):
     """Return (min_age_years, max_age_years, source).
 
@@ -139,6 +142,10 @@ def age_bounds(age_range, text):
     listing that says 'Ages 4 and up'). If the structured minimum is under 1 year and the text states a
     different minimum of at least 1 year, the text age wins (source 'text'). A text age in months
     ('ages 3-12 months', real baby toys) never overrides.
+
+    Unverified rule: if the structured minimum is under 1 year and the text neither gives an age in years nor
+    confirms the months, the value may be a months/years typo that we cannot correct ('3 months-8 years' with no
+    age in the text). The value is kept but marked source 'unverified' so callers can skip it for young kids.
     """
     structured = None
     if isinstance(age_range, str):
@@ -165,6 +172,9 @@ def age_bounds(age_range, text):
     if structured[0] < 1 and tb and tb[0] >= 1 and tb[0] != structured[0]:
         hi = tb[1] if tb[1] is not None else (structured[1] if structured[1] and structured[1] >= tb[0] else None)
         return tb[0], hi, "text"
+    baby_range = structured[1] is not None and structured[1] <= 3  # '1-18 months': both ends are baby ages
+    if structured[0] < 1 and not baby_range and not (tb and tb[0] < 1) and not (isinstance(text, str) and MONTHS_AGE_RE.search(text)):
+        return structured[0], structured[1], "unverified"
     return structured
 
 

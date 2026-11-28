@@ -89,7 +89,7 @@ class ProductsParquetTests(unittest.TestCase):
         self.assertTrue((both.max_age_years >= both.min_age_years).all())
         self.assertTrue(d.max_age_years.dropna().index.isin(d.min_age_years.dropna().index).all(),
                         "a max age without a min age")
-        self.assertTrue(set(d.age_source.dropna()) <= {"structured", "text"})
+        self.assertTrue(set(d.age_source.dropna()) <= {"structured", "text", "unverified"})
         self.assertTrue((d.age_source.isna() == d.min_age_years.isna()).all())
         self.assertGreater(d.min_age_years.notna().mean(), 0.7)
 
@@ -119,11 +119,12 @@ class AgeConflictTests(unittest.TestCase):
         from rag.preprocess import age_bounds
         self.assertEqual(age_bounds("3 months and up", "Soft rattle, ages 3-12 months")[::2], (0.25, "structured"))
         self.assertEqual(age_bounds("3 months and up", "Rattle for ages 3+ months")[::2], (0.25, "structured"))
-        self.assertEqual(age_bounds("6 months and up", "Teether, no age stated")[::2], (0.5, "structured"))
 
-    def test_no_text_age_keeps_structured(self):
+    def test_young_age_with_no_text_confirmation_is_unverified(self):
         from rag.preprocess import age_bounds
-        self.assertEqual(age_bounds("3 months - 8 years", "Goosebumps board game")[::2], (0.25, "structured"))
+        self.assertEqual(age_bounds("3 months - 8 years", "Goosebumps board game")[::2], (0.25, "unverified"))
+        self.assertEqual(age_bounds("0 months and up", "Party napkins")[::2], (0.0, "unverified"))
+        self.assertEqual(age_bounds("1 year and up", "Puzzle")[::2], (1.0, "structured"))
 
 
 @need_data
