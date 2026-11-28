@@ -103,6 +103,29 @@ class ProductsParquetTests(unittest.TestCase):
         self.assertLess(self.df.safety_warnings.notna().mean(), 0.1)  # rare: unknown must not be read as safe
 
 
+class AgeConflictTests(unittest.TestCase):
+    """Structured age typed in 'months' but the listing text says years: the text age wins."""
+
+    def test_months_typo_is_replaced_by_the_text_age(self):
+        from rag.preprocess import age_bounds
+        cases = [("7 months - 15 years", "K'NEX Turbo Jet Ages 7+", 7.0),
+                 ("4 months and up", "Paint kit. Ages 4 and up", 4.0),
+                 ("5 months and up", "Osmo Detective Agency Ages 5+", 5.0)]
+        for rng, text, want in cases:
+            lo, _, src = age_bounds(rng, text)
+            self.assertEqual((lo, src), (want, "text"), rng)
+
+    def test_real_baby_toys_keep_the_months_age(self):
+        from rag.preprocess import age_bounds
+        self.assertEqual(age_bounds("3 months and up", "Soft rattle, ages 3-12 months")[::2], (0.25, "structured"))
+        self.assertEqual(age_bounds("3 months and up", "Rattle for ages 3+ months")[::2], (0.25, "structured"))
+        self.assertEqual(age_bounds("6 months and up", "Teether, no age stated")[::2], (0.5, "structured"))
+
+    def test_no_text_age_keeps_structured(self):
+        from rag.preprocess import age_bounds
+        self.assertEqual(age_bounds("3 months - 8 years", "Goosebumps board game")[::2], (0.25, "structured"))
+
+
 @need_data
 class TextRecipeTests(unittest.TestCase):
     """The text that is embedded, the text the reranker reads, and the stored evidence must stay consistent."""

@@ -113,13 +113,34 @@ def _to_years(value, unit):
     return round(v / 12, 2) if unit.lower().startswith("month") else v
 
 
+def _text_bounds(text):
+    """(min, max) years from 'Ages 6+' / 'ages 3-5' / 'ages 3 and up' in listing text, else None."""
+    if not isinstance(text, str):
+        return None
+    m = re.search(r"\bages?:?\s*(\d{1,2})\s*(?:-|to)\s*(\d{1,2})\s*(months?|years?|yrs?)?", text, re.I)
+    if m and int(m.group(1)) <= int(m.group(2)):
+        unit = m.group(3) or "years"
+        return _to_years(m.group(1), unit), _to_years(m.group(2), unit)
+    # '3+ months' is a baby toy, not '3+ years': reject a month unit after the '+' / 'and up'
+    m = re.search(r"\bages?:?\s*(\d{1,2})\s*(months?|years?|yrs?)?\s*(?:\+|(?:and|&)\s*up)(?!\s*(?:months?|mos?\b))", text, re.I)
+    if m:
+        return _to_years(m.group(1), m.group(2) or "years"), None
+    return None
+
+
 def age_bounds(age_range, text):
     """Return (min_age_years, max_age_years, source).
 
     1) structured field, e.g. '14 years and up', '4-12 years', '36 months-15 years'
     2) fallback: 'Ages 6+' / 'ages 3-5' / 'ages 3 and up' in the listing text
     None means not stated (never 0, never 'any age').
+
+    Conflict rule: sellers often type 'months' for 'years' in the structured field ('4 months and up' on a
+    listing that says 'Ages 4 and up'). If the structured minimum is under 1 year and the text states a
+    different minimum of at least 1 year, the text age wins (source 'text'). A text age in months
+    ('ages 3-12 months', real baby toys) never overrides.
     """
+    structured = None
     if isinstance(age_range, str):
         m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(months?|years?)?\s*-\s*(\d+(?:\.\d+)?)\s*(months?|years?)", age_range)
         if m:
@@ -133,19 +154,18 @@ def age_bounds(age_range, text):
                 t = re.search(r"\bages?:?\s*(\d{1,2})\s*(?:\+|(?:and|&)\s*up)", text, re.I)
                 if t and float(t.group(1)) == hi and lo < hi:
                     return hi, None, "text"
-            return lo, hi, "structured"
-        m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(months?|years?)\s*and up", age_range)
-        if m:
-            return _to_years(m.group(1), m.group(2)), None, "structured"
-    if isinstance(text, str):
-        m = re.search(r"\bages?:?\s*(\d{1,2})\s*(?:-|to)\s*(\d{1,2})\s*(months?|years?|yrs?)?", text, re.I)
-        if m and int(m.group(1)) <= int(m.group(2)):
-            unit = m.group(3) or "years"
-            return _to_years(m.group(1), unit), _to_years(m.group(2), unit), "text"
-        m = re.search(r"\bages?:?\s*(\d{1,2})\s*(months?|years?|yrs?)?\s*(?:\+|(?:and|&)\s*up)", text, re.I)
-        if m:
-            return _to_years(m.group(1), m.group(2) or "years"), None, "text"
-    return None, None, None
+            structured = (lo, hi, "structured")
+        else:
+            m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(months?|years?)\s*and up", age_range)
+            if m:
+                structured = (_to_years(m.group(1), m.group(2)), None, "structured")
+    tb = _text_bounds(text)
+    if structured is None:
+        return (tb[0], tb[1], "text") if tb else (None, None, None)
+    if structured[0] < 1 and tb and tb[0] >= 1 and tb[0] != structured[0]:
+        hi = tb[1] if tb[1] is not None else (structured[1] if structured[1] and structured[1] >= tb[0] else None)
+        return tb[0], hi, "text"
+    return structured
 
 
 # label -> regex. Searched in title + About Product + Technical Details only
