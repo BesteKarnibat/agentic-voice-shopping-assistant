@@ -30,6 +30,44 @@ def load_agent() -> Optional[Callable]:
         return None
 
 
+# ---------------- Conversation history ----------------
+# run_agent() handles one turn and keeps no memory, so the UI adds the last HISTORY_TURNS turns of the chat
+# to the transcript, the same way the evaluation adapter does (compose_transcript() in eval/agent.py; keep the
+# two formats identical). Turns are plain dicts: {"user": str, "products": [titles], "question": str | None}.
+HISTORY_TURNS = 2
+# Only shopping turns (and a clarifying question the agent asked) are remembered. Refused, emergency and
+# out-of-scope turns are NOT carried forward, or the Router keeps seeing them and answers every later turn
+# with the same refusal.
+SHOPPING_INTENTS = {"product_search", "product_comparison", "product_question", "price_check"}
+
+
+def compose_transcript(message: str, history: list, keep: int = HISTORY_TURNS) -> str:
+    """The new message, preceded by the last `keep` turns so follow-ups ('why these 3?') make sense."""
+    recent = history[-keep:] if keep > 0 else []
+    if not recent:
+        return message
+    lines = ["Earlier in this conversation:"]
+    for h in recent:
+        lines.append(f"- User said: {h['user']}")
+        if h.get("products"):
+            lines.append(f"  You recommended: {'; '.join(h['products'])}")
+        if h.get("question"):
+            lines.append(f"  You asked: {h['question']}")
+    lines.append(f"New message: {message}")  # not "Current ...": that word triggers the live-price keyword
+    return "\n".join(lines)
+
+
+def history_entry(message: str, state: dict) -> Optional[dict]:
+    """What to remember about this turn, or None if it should not be carried forward."""
+    intent = state.get("intent")
+    if intent in SHOPPING_INTENTS:
+        return {"user": message, "question": None,
+                "products": [r["title"] for r in state.get("comparison_table") or [] if r.get("title")]}
+    if intent == "unclear" and state.get("clarification_question"):
+        return {"user": message, "products": [], "question": state["clarification_question"]}
+    return None
+
+
 def _merge(state: dict, update: dict) -> dict:
     """Apply a partial update (step_log / errors append, other keys overwrite)."""
     for k, v in (update or {}).items():
@@ -47,8 +85,12 @@ def has_reply(state: dict) -> bool:
 
 def run_turn(audio_path: Optional[str] = None, text: Optional[str] = None,
              session_id: Optional[str] = None, agent: Optional[Callable] = None,
-             tts_node: Optional[Callable] = None, on_step: Optional[Callable] = None) -> tuple:
+             tts_node: Optional[Callable] = None, on_step: Optional[Callable] = None,
+             history: Optional[list] = None) -> tuple:
     """Returns (final_state, mode) where mode is 'agent' or 'asr_only'.
+
+    history: this chat's earlier turns (see compose_transcript). It is read before the call and updated
+    in place afterwards. Pass the same list for every turn of a chat and a new list for a new chat.
 
     on_step(entry) is called in the caller's thread as each graph node finishes (live progress)."""
     state: dict = {"session_id": session_id or uuid.uuid4().hex[:8], "step_log": [], "errors": []}
@@ -68,7 +110,7 @@ def run_turn(audio_path: Optional[str] = None, text: Optional[str] = None,
     # 2. LangGraph workflow
     try:
         extra = {"on_step": on_step} if on_step else {}
-        result = agent(state["transcript"], session_id=state["session_id"],
+        result = agent(compose_transcript(state["transcript"], history or []), session_id=state["session_id"],
                        asr_segments=state.get("asr_segments") or [], **extra) or {}
     except Exception as e:  # show the failure in the chat instead of crashing the page
         return _merge(state, {"errors": [f"agent: {type(e).__name__}: {e}"]}), "agent"
@@ -77,6 +119,9 @@ def run_turn(audio_path: Optional[str] = None, text: Optional[str] = None,
     for k in ("session_id", "audio_path", "transcript", "asr_segments"):
         result.pop(k, None)
     state = _merge(state, result)
+    if history is not None and (entry := history_entry(state["transcript"], state)):
+        history.append(entry)
+        del history[:-HISTORY_TURNS]
 
     # 3. TTS (unless the graph already produced audio)
     if has_reply(state) and not state.get("tts_audio_path"):

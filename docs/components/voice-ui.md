@@ -79,6 +79,8 @@ The sidebar's **New chat** button clears the conversation and the right panel.
 
 **Agent connection:** `app/pipeline.py` calls `agent.run_agent(transcript, session_id=..., asr_segments=...)` ([agent/run.py](../../agent/run.py)), which runs the real graph against the real RAG index and MCP server. `AGENT_ENTRY` (default `agent:run_agent`) can point at another entry point. If the returned state has no `tts_audio_path`, the UI runs TTS itself. The UI passes `on_step`, so each agent step appears live while the answer is being built. `run_agent` never raises and always returns a `final_answer` (a fallback apology on failure, with the cause in `errors`). If the import fails, only speech recognition runs and the UI says so. No sample data is shown.
 
+**Conversation history:** `run_agent` keeps no memory, so `app/pipeline.py` adds the last 2 turns of the chat to the transcript before calling it, in the same format as the evaluation adapter (`compose_transcript()` in [eval/agent.py](../../eval/agent.py)): `Earlier in this conversation:`, then `- User said: ...`, `You recommended: title; title`, `You asked: <clarifying question>`, then `New message: ...`. It says "New message", never "Current request", because "current" triggers the Router's live-price keyword and sends every turn to `web.search`. Only shopping turns and clarifying questions are remembered; refused, emergency and out-of-scope turns are not, so one refusal does not poison later turns. The chat shows what the user actually said, not the composed text. **New chat** clears the history. The two copies of `compose_transcript()` should be merged into a shared module (offered by Beste).
+
 ## 5. Usage
 
 ```bash
