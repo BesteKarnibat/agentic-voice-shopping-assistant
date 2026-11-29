@@ -43,6 +43,7 @@ class RagProduct(BaseModel):
     rating: Optional[float] = Field(None, ge=0, le=5)
     min_age_years: Optional[float] = Field(None, ge=0, description="Manufacturer's recommended minimum age. None means not stated, not 'any age'.")
     max_age_years: Optional[float] = Field(None, ge=0, description="Recommended maximum age, if stated.")
+    age_source: Optional[str] = Field(None, description="Where the age grade came from, e.g. which listing field it was parsed from. None means unknown.")
     safety_warnings: Optional[list[str]] = Field(None, description="Warnings from the listing, e.g. 'choking hazard: small parts'. None means unknown, not 'no warnings'.")
     features_snippet: Optional[str] = Field(None, description="Short excerpt used as evidence for the answer.")
     score: float = Field(..., description="Retrieval relevance score (higher is better).")
