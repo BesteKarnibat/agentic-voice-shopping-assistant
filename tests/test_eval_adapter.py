@@ -30,6 +30,19 @@ def test_compose_transcript_adds_recent_turns_only():
     assert not any(k in scaffold.lower() for k in CURRENT_INFO_KEYWORDS), "adapter text must not trigger web search"
 
 
+def test_shared_history_keeps_shopping_turns_and_clarifying_questions():
+    from agent.history import compose_transcript, history_entry
+    shop = history_entry("card game for family night", {"intent": "product_search",
+                                                        "comparison_table": [{"title": "UNO"}, {"title": "Skip-Bo"}]})
+    ask = history_entry("I need a gift", {"intent": "unclear", "clarification_question": "How old are they?"})
+    assert shop == {"user": "card game for family night", "question": None, "products": ["UNO", "Skip-Bo"]}
+    assert history_entry("swallowed a magnet", {"intent": "unsafe"}) is None
+    assert history_entry("poem please", {"intent": "out_of_scope"}) is None
+    t = compose_transcript("5, under $20", [shop, ask], keep=2)
+    assert "You recommended: UNO; Skip-Bo" in t and "You asked: How old are they?" in t
+    assert t.endswith("New message: 5, under $20")
+
+
 def test_adapter_returns_tools_retrievals_and_logs_turns(tmp_path, monkeypatch):
     mod = _load_adapter(tmp_path, monkeypatch)
     r = mod.agent("Recommend a fun card game for family night.")

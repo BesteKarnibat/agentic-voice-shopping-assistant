@@ -86,7 +86,7 @@ def test_child_safety_runs_the_full_graph(monkeypatch):
 
 # ---------------------------------------------------------------- follow-ups (#96), eval/agent.py format
 
-from eval.agent import compose_transcript  # noqa: E402
+from agent.history import compose_transcript  # noqa: E402
 
 CARD_TURN = {"user": "Recommend a card game for family night.", "products": ["UNO", "Phase 10", "Skip-Bo"]}
 PRICE_TURN = {"user": "A board game under $30. What's the current price?", "products": ["Tsuro", "Voila"]}
@@ -118,6 +118,6 @@ def test_earlier_current_price_does_not_turn_on_live_search():
 
 
 def test_new_message_extraction():
-    from agent.nodes.router import new_message
+    from agent.history import new_message
     assert new_message(compose_transcript("Which one?", [CARD_TURN], keep=2)) == "Which one?"
     assert new_message("Plain request.") == "Plain request."

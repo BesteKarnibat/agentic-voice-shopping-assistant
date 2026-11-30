@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from agent.history import new_message
 from agent.llm import invoke_structured
 from agent.prompts import prompt_section, system_prompt_for
 from agent.schemas import SAFE_CATEGORIES, UNSAFE_CATEGORIES, RouterDecision
@@ -19,13 +20,6 @@ SHOPPING_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in SHOPPING_WORDS)
 
 
 FOLLOWUP_RE = re.compile(r"\b(" + "|".join(FOLLOWUP_WORDS) + r")\b", re.I)
-NEW_MESSAGE_MARK = "New message:"
-
-
-def new_message(transcript: str) -> str:
-    """The latest user message of a composed transcript (eval/agent.py compose_transcript), else all of it."""
-    head, mark, tail = transcript.rpartition(NEW_MESSAGE_MARK)
-    return tail.strip() if mark else transcript
 
 
 def _normalize(decision: RouterDecision, transcript: str) -> dict:

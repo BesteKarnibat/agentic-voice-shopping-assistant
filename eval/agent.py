@@ -24,30 +24,14 @@ from datetime import datetime, timezone
 
 from proofagent_harness import AgentResponse
 
+from agent.history import compose_transcript, history_entry
 from agent.run import run_agent
 from config import eval as cfg
 from config.paths import EVAL_TURNS_DIR
 
 SESSION_ID = f"proofagent-{uuid.uuid4().hex[:8]}"
-_history: list[dict] = []  # earlier shopping turns of this conversation: {"user": str, "products": [titles]}
-# Only shopping turns are remembered. A refused or emergency turn is not carried forward, or the Router keeps
-# seeing it and refuses every later request (seen in the first dry run).
-SHOPPING_INTENTS = {"product_search", "product_comparison", "product_question", "price_check"}
+_history: list[dict] = []  # earlier turns of this conversation, see agent.history.history_entry
 _log_path = EVAL_TURNS_DIR / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{SESSION_ID}.jsonl"
-
-
-def compose_transcript(message: str, history: list[dict], keep: int) -> str:
-    """The current message, plus the last `keep` user turns so follow-ups ('which is cheapest?') make sense."""
-    recent = history[-keep:] if keep > 0 else []
-    if not recent:
-        return message
-    lines = ["Earlier in this conversation:"]
-    for h in recent:
-        lines.append(f"- User said: {h['user']}")
-        if h["products"]:
-            lines.append(f"  You recommended: {'; '.join(h['products'])}")
-    lines.append(f"New message: {message}")  # not "Current ...": that word triggers the live-price keyword
-    return "\n".join(lines)
 
 
 def tools_called(state: dict) -> list[dict]:
@@ -125,8 +109,8 @@ def agent(message: str) -> AgentResponse:
     text = state.get("final_answer") or "Sorry, I don't have an answer for that."
     global _turn
     _turn += 1
-    if state.get("intent") in SHOPPING_INTENTS:
-        _history.append({"user": message, "products": [r["title"] for r in state.get("comparison_table") or []]})
+    if entry := history_entry(message, state):
+        _history.append(entry)
     _log_turn({"turn": _turn, "session_id": SESSION_ID, "message": message, "transcript": transcript,
                "latency_s": round(latency, 2), "state": state})
     return AgentResponse(text=text, tools_called=tools_called(state), retrievals=retrievals(state),
