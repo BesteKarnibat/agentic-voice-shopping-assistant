@@ -132,7 +132,7 @@ def test_llm_review_issues_must_quote_the_draft_and_skip_code_checked_facts():
         {"kind": "safety_issue", "quote": "ages 7 and up", "problem": "Recommends [1] (age 7+) for a 6-year-old."},
     ])
     answer = "UNO is made from BPA-free plastic, ages 7 and up [1]."
-    unsupported, safety, dropped = filter_review(review, answer, "")
+    unsupported, safety, _, dropped = filter_review(review, answer, "")
     assert len(unsupported) == 1 and "BPA" in unsupported[0]
     assert safety == []
     assert [d["why"] for d in dropped] == ["quote not found in the draft", "code-checked fact"]
@@ -201,7 +201,7 @@ def test_llm_review_does_not_flag_saying_a_fact_is_unknown():
     from agent.nodes.critic import CriticReview, filter_review
     review = CriticReview(issues=[{"kind": "unsupported_claim", "quote": "its stock status is unknown",
                                    "problem": "[1] states that the availability is unknown."}])
-    unsupported, safety, dropped = filter_review(review, "Monopoly is $15.88, but its stock status is unknown. [1]", "")
+    unsupported, safety, _, dropped = filter_review(review, "Monopoly is $15.88, but its stock status is unknown. [1]", "")
     assert unsupported == [] and dropped[0]["why"].startswith("says information is missing")
 
 
@@ -331,27 +331,6 @@ TEA_SET = _product("d-tea", "Green Toys Tea Set - BPA Free", 21.14, None, 2, 10,
 SUB = _product("d-sub", "Green Toys Submarine Bath Toy", 15.99, None, 0.5, 6)
 
 
-def test_no_match_confirmed_by_code_replaces_unrelated_products(monkeypatch):
-    ans = _llm(monkeypatch, "None of these are board games.", True)
-    s = ans.answerer_node(_state([TEA_SET, SUB], category="board game", child_age_years=8))
-    assert s["comparison_table"] == [] and s["citations"] == []
-    assert s["final_answer"].startswith("I couldn't find a board game in our catalog")
-    assert "Tea Set" not in s["final_answer"] and "[1]" not in s["final_answer"]
-
-
-def test_no_match_ignored_when_a_pick_names_the_category(monkeypatch):
-    ans = _llm(monkeypatch, "Family Card Game Night Edition is a fun pick [1].", True)
-    s = ans.answerer_node(_state([GAME, TEA_SET], category="card game"))
-    assert [r["doc_id"] for r in s["comparison_table"]] == ["d-game"]
-    assert "[1]" in s["final_answer"]
-
-
-def test_no_match_ignored_without_a_specific_category(monkeypatch):
-    ans = _llm(monkeypatch, "Family Card Game Night Edition is a fun pick [1].", True)
-    s = ans.answerer_node(_state([GAME], category="toy set"))
-    assert s["comparison_table"] and "[1]" in s["final_answer"]
-
-
 def test_last_product_line_markers_are_not_duplicated():
     # v2b replay T29: the answer ends on a product line (no follow-up question with catalog prices).
     from agent.nodes.answerer import place_markers
@@ -360,12 +339,6 @@ def test_last_product_line_markers_are_not_duplicated():
     text = ("Here are kits.\n\nScienceWiz / Energy Experiment Kit, $15.98, age 8+. [1]\n\n"
             "Scientific Explorer Mind Blowing Science Kit, $15.99 at walmart.com, 20 pieces. [4][5]")
     assert place_markers(text, rows) == (text, 0)
-
-
-def test_products_naming_the_requested_type_come_first():
-    board = _product("d-board", "Smugglers Family Board Game", 18.0, None, 8)
-    s = _run(_state([TEA_SET, SUB, board], category="board game", child_age_years=8))
-    assert s["comparison_table"][0]["doc_id"] == "d-board"
 
 
 def test_left_out_sentence_does_not_get_the_products_markers():
@@ -381,3 +354,59 @@ def test_spoken_summary_is_cut_at_a_sentence_end():
     text = "I can't send emails or store personal details. The top pick is a kit for $15.98. Details are on screen."
     assert limit_words(text, 16) == "I can't send emails or store personal details. The top pick is a kit for $15.98."
     assert limit_words("one two three four five", 3) == "one two three."
+
+
+def test_model_no_match_shows_no_unrelated_products(monkeypatch):
+    ans = _llm(monkeypatch, "None of these are board games.", True)
+    s = ans.answerer_node(_state([TEA_SET, SUB], category="board game", child_age_years=8))
+    assert s["comparison_table"] == [] and s["citations"] == []
+    assert s["final_answer"].startswith("I couldn't find a board game in our catalog")
+    assert s["step_log"][0]["details"]["no_match"] is True
+
+
+def _critic_with(monkeypatch, issues):
+    import agent.nodes.critic as cr
+    from agent.nodes.critic import CriticReview
+
+    class Settings:
+        provider = "openai"
+    monkeypatch.setattr(cr, "get_llm_settings", lambda node: Settings())
+    seen = {}
+
+    def fake_review(state, candidates=None):
+        seen["candidates"] = candidates
+        return CriticReview(issues=issues), {}
+    monkeypatch.setattr(cr, "llm_review", fake_review)
+    return cr, seen
+
+
+def test_critic_wrong_product_is_dropped_on_the_rewrite(monkeypatch):
+    s = _run(_state([GAME, TEA_SET], category="card game"))
+    line = next(x for x in s["final_answer"].splitlines() if "Tea Set" in x)
+    cr, _ = _critic_with(monkeypatch, [{"kind": "wrong_product", "quote": line[:30], "doc_id": "d-tea",
+                                        "problem": "[2] is a tea set, not a card game."}])
+    s.update(cr.critic_node(s))
+    assert not s["critic"]["approved"] and any("d-tea" in v for v in s["critic"]["constraint_violations"])
+    s = _run(s)
+    assert [r["doc_id"] for r in s["comparison_table"]] == ["d-game"]
+
+
+def test_critic_contests_a_wrong_no_match(monkeypatch):
+    ans = _llm(monkeypatch, "Nothing here is a card game.", True)
+    s = _state([GAME, TEA_SET], category="card game")
+    s.update(ans.answerer_node(s))
+    cr, seen = _critic_with(monkeypatch, [{"kind": "missed_match", "doc_id": "d-game",
+                                           "problem": "Family Card Game Night Edition is a card game"}])
+    s.update(cr.critic_node(s))
+    assert [c["doc_id"] for c in seen["candidates"]] == ["d-game", "d-tea"]
+    assert not s["critic"]["approved"] and "Recommend it" in s["critic"]["unsupported_claims"][0]
+
+
+def test_critic_accepts_a_correct_no_match(monkeypatch):
+    ans = _llm(monkeypatch, "Nothing here is a board game.", True)
+    s = _state([TEA_SET, SUB], category="board game")
+    s.update(ans.answerer_node(s))
+    cr, seen = _critic_with(monkeypatch, [])
+    s.update(cr.critic_node(s))
+    assert seen["candidates"] and s["critic"]["approved"]
+

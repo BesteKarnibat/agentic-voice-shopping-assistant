@@ -40,9 +40,6 @@ MARKER_RE = re.compile(r"\[\d+\]")
 NO_MATCH_ANSWER = ("I couldn't find a {category} in our catalog that fits your request. Want me to look for something "
                    "similar, or check current listings online?")
 NO_MATCH_SPOKEN = "I couldn't find a {category} that fits in our catalog. Want me to look for something similar?"
-# Words too generic to tell product types apart ("chemistry set" vs "tea set").
-GENERIC_WORDS = {"set", "sets", "game", "games", "toy", "toys", "kit", "kits", "for", "kids", "kid", "and", "with",
-                 "the", "of", "children", "child", "baby", "fun", "play", "new", "best"}
 
 
 class AnswerDraft(BaseModel):
@@ -129,16 +126,6 @@ def flagged_doc_ids(critic: dict, known_ids) -> set[str]:
 
 # ---------------------------------------------------------------- product choice
 
-def category_words(category: str | None) -> list[str]:
-    """Words that tell product types apart: "chemistry set" -> ["chemistry"], "board game" -> ["board"]."""
-    return [w for w in re.findall(r"[a-z]+", (category or "").lower()) if w not in GENERIC_WORDS and len(w) > 2]
-
-
-def names_category(r: dict, p: dict, words: list[str]) -> bool:
-    text = f"{r.get('title') or ''} {p.get('features_snippet') or ''}".lower()
-    return any(re.search(rf"\b{re.escape(w.rstrip('s'))}", text) for w in words)
-
-
 def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[str], list[str]]:
     """(picks as (reconciled, rag product), user-facing reasons for left-out products, doc_ids dropped on critic's request)."""
     c = state.get("constraints") or {}
@@ -180,11 +167,8 @@ def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[st
         left_out.append(f"{unknown_names[0]} doesn't list an age range")
     elif unknown_names:
         left_out.append(f"{len(unknown_names)} matches don't list an age range, so I can't confirm they suit a child under 3")
-    # Stable sort, so relevance order is kept within each group: products that name the requested type first
-    # (v2 T22: a tea set and a bath toy ranked above two board games for "board game"), then in stock first.
-    words = category_words(c.get("category"))
-    picks = sorted(picks, key=lambda rp: (bool(words) and not names_category(*rp, words),
-                                          rp[0].get("availability") == "out_of_stock"))
+    in_stock_first = lambda rp: rp[0].get("availability") == "out_of_stock"  # noqa: E731  stable: keeps relevance order
+    picks = sorted(picks, key=in_stock_first)
     return picks[:TOP_N_ANSWER], left_out, dropped
 
 
@@ -271,7 +255,7 @@ def evidence(picks, rows) -> list[dict]:
     out = []
     for row, (r, p) in zip(rows, picks):
         out.append({
-            "rank": row["rank"], "citation_markers": row["citation_markers"],
+            "rank": row["rank"], "doc_id": row["doc_id"], "citation_markers": row["citation_markers"],
             "title": r["title"], "brand": r.get("brand"),
             "price": r.get("chosen_price"), "price_source": r.get("price_source"), "price_label": price_label(row),
             "catalog_price": r.get("catalog_price"), "live_price": r.get("live_price"),
@@ -299,18 +283,6 @@ def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict
     draft, meta = invoke_structured("answerer", AnswerDraft, system, json.dumps(payload, ensure_ascii=False))
     return draft.answer.strip(), draft.spoken_summary.strip(), {**meta, "no_match": draft.no_match,
                                                                  "redirect": (draft.redirect or "").strip() or None}
-
-
-def confirmed_no_match(state: AgentState, picks) -> str | None:
-    """The requested category if code agrees nothing matches it: no pick's title or features name the category.
-
-    The LLM's `no_match` alone is not trusted (it could hide good results); generic words like "set" don't count.
-    """
-    category = ((state.get("constraints") or {}).get("category") or "").strip()
-    words = category_words(category)
-    if not words or any(names_category(r, p, words) for r, p in picks):
-        return None
-    return category
 
 
 FILLER_RE = re.compile(r"^.*\b(left out no|no products were left out|nothing was left out)\b.*$\n?", re.I | re.M)
@@ -428,10 +400,10 @@ def answerer_node(state: AgentState) -> dict:
         try:
             llm_text, llm_spoken, meta = llm_answer(state, picks, rows, left_out)
             llm_text, placed = place_markers(llm_text, rows)
-            category = confirmed_no_match(state, picks) if meta.get("no_match") else None
-            if category:  # nothing retrieved is what the user asked for: say so instead of listing it
+            if meta.get("no_match"):  # nothing retrieved is the kind of product asked for; the Critic checks this
+                category = (state.get("constraints") or {}).get("category") or "product like that"
                 answer, spoken = NO_MATCH_ANSWER.format(category=category), NO_MATCH_SPOKEN.format(category=category)
-                picks, rows, citations, source = [], [], [], "no match (LLM, confirmed by code)"
+                picks, rows, citations, source = [], [], [], "no match (LLM; reviewed by the Critic)"
                 warn = False
             elif MARKER_RE.search(llm_text):
                 answer, source = drop_filler(llm_text, left_out), "llm"

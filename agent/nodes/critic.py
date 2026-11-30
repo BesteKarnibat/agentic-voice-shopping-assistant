@@ -20,7 +20,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from agent.llm import invoke_structured
-from agent.nodes.answerer import SMALL_PARTS_WORDS, WARNING_NOTE, evidence, needs_warning_note
+from agent.nodes.answerer import (SMALL_PARTS_WORDS, WARNING_NOTE, build_table, evidence, needs_warning_note,
+                                  select_products)
 from agent.prompts import prompt_section, system_prompt_for
 from config.llm import get_llm_settings
 from contracts.state import AgentState, CriticVerdict, log_step
@@ -42,9 +43,11 @@ MISSING_INFO = re.compile(r"\b(unknown|not (listed|stated|available|given|shown)
 
 
 class ReviewIssue(BaseModel):
-    kind: Literal["unsupported_claim", "safety_issue"]
-    quote: str = Field(..., description="The exact words from the answer or spoken summary that are wrong.")
+    kind: Literal["unsupported_claim", "safety_issue", "wrong_product", "missed_match"]
+    quote: str = Field("", description="The exact words from the answer or spoken summary that are wrong "
+                                       "(empty for missed_match).")
     problem: str = Field(..., description="One sentence: which product ([n]) and what the evidence says instead.")
+    doc_id: str | None = Field(None, description="For wrong_product and missed_match: the product's doc_id.")
 
 
 class CriticReview(BaseModel):
@@ -57,13 +60,26 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9$.%+ ]", " ", text.lower()).split())
 
 
-def filter_review(review: CriticReview, answer: str, spoken: str) -> tuple[list[str], list[str], list[dict]]:
-    """Keep LLM issues that quote the draft and are not about code-checked facts."""
+def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), candidate_ids=()
+                  ) -> tuple[list[str], list[str], list[str], list[dict]]:
+    """Keep LLM issues that can be verified: they quote the draft (or name a real candidate) and are not about
+    code-checked facts. Returns (unsupported, safety, wrong_product, dropped)."""
     text = _norm(answer + " " + spoken)
-    unsupported, safety, dropped = [], [], []
+    unsupported, safety, wrong, dropped = [], [], [], []
     for issue in review.issues:
         quote = _norm(issue.quote)
-        if not quote or quote not in text:
+        if issue.kind == "missed_match":  # "nothing matches" was wrong: the Answerer should recommend it
+            if issue.doc_id in candidate_ids:
+                unsupported.append(f"The answer says nothing matches, but {issue.problem.strip()} ({issue.doc_id}). "
+                                   "Recommend it.")
+            else:
+                dropped.append({**issue.model_dump(), "why": "doc_id is not a candidate"})
+        elif issue.kind == "wrong_product":  # not the kind of product asked for: drop it on the rewrite
+            if quote and quote in text and issue.doc_id in known_ids:
+                wrong.append(f"{issue.problem.strip()} ({issue.doc_id})")
+            else:
+                dropped.append({**issue.model_dump(), "why": "quote not in the draft or unknown doc_id"})
+        elif not quote or quote not in text:
             dropped.append({**issue.model_dump(), "why": "quote not found in the draft"})
         elif MISSING_INFO.search(issue.quote):
             dropped.append({**issue.model_dump(), "why": "says information is missing (not a claim)"})
@@ -72,7 +88,7 @@ def filter_review(review: CriticReview, answer: str, spoken: str) -> tuple[list[
         else:
             msg = f'"{issue.quote.strip()}": {issue.problem.strip()}'
             (unsupported if issue.kind == "unsupported_claim" else safety).append(msg)
-    return unsupported, safety, dropped
+    return unsupported, safety, wrong, dropped
 
 
 def _money(x: float | None) -> float | None:
@@ -146,7 +162,22 @@ def code_checks(state: AgentState) -> dict[str, list[str]]:
             "constraint_violations": violations, "safety_issues": safety}
 
 
-def llm_review(state: AgentState) -> tuple[CriticReview, dict]:
+def said_no_match(state: AgentState) -> bool:
+    """True if the latest Answerer run reported that none of the candidates is what the user asked for."""
+    runs = [e for e in state.get("step_log") or [] if e.get("node") == "answerer"]
+    return bool(runs) and bool((runs[-1].get("details") or {}).get("no_match"))
+
+
+def no_match_candidates(state: AgentState) -> list[dict]:
+    """The products the Answerer could have shown, as evidence, when it said nothing matched."""
+    if not said_no_match(state):
+        return []
+    picks, _, _ = select_products(state)
+    rows, _ = build_table(picks)
+    return evidence(picks, rows)
+
+
+def llm_review(state: AgentState, candidates: list[dict] | None = None) -> tuple[CriticReview, dict]:
     rag_by_id = {p["doc_id"]: p for p in state.get("rag_results") or []}
     rec_by_id = {r["doc_id"]: r for r in state.get("reconciled") or []}
     rows = state.get("comparison_table") or []
@@ -159,6 +190,8 @@ def llm_review(state: AgentState) -> tuple[CriticReview, dict]:
         "answer": state.get("final_answer", ""),
         "spoken_summary": state.get("spoken_summary", ""),
     }
+    if candidates:
+        payload["candidates"] = candidates
     system = system_prompt_for("critic_system", guardrails=prompt_section("guardrails"))
     return invoke_structured("critic", CriticReview, system, json.dumps(payload, ensure_ascii=False))
 
@@ -166,13 +199,17 @@ def llm_review(state: AgentState) -> tuple[CriticReview, dict]:
 def critic_node(state: AgentState) -> dict:
     issues = code_checks(state)
     meta, errors, reviewed, dropped = {}, [], False, []
-    if state.get("comparison_table") and get_llm_settings("critic").provider != "fake":
+    candidates = no_match_candidates(state)
+    if (state.get("comparison_table") or candidates) and get_llm_settings("critic").provider != "fake":
         try:
-            review, meta = llm_review(state)
-            unsupported, safety, dropped = filter_review(review, state.get("final_answer") or "",
-                                                         state.get("spoken_summary") or "")
+            review, meta = llm_review(state, candidates)
+            known = {r["doc_id"] for r in state.get("comparison_table") or []}
+            unsupported, safety, wrong, dropped = filter_review(
+                review, state.get("final_answer") or "", state.get("spoken_summary") or "",
+                known_ids=known, candidate_ids={c["doc_id"] for c in candidates})
             issues["unsupported_claims"] += unsupported
             issues["safety_issues"] += safety
+            issues["constraint_violations"] += wrong
             reviewed = True
         except Exception as e:  # noqa: BLE001
             errors.append(f"critic: LLM review failed, used code checks only: {e}")
