@@ -39,6 +39,12 @@ PRICE_NOTE = "These are 2020 catalog prices. Want me to check current ones?"
 PRICE_NOTE_NO_LIVE = "I couldn't find a current price for the ones marked catalog price (2020)."
 SPOKEN_PRICE_NOTE = "Prices are from our 2020 catalog."
 MARKER_RE = re.compile(r"\[\d+\]")
+NO_MATCH_ANSWER = ("I couldn't find a {category} in our catalog that fits your request. Want me to look for something "
+                   "similar, or check current listings online?")
+NO_MATCH_SPOKEN = "I couldn't find a {category} that fits in our catalog. Want me to look for something similar?"
+# Words too generic to tell product types apart ("chemistry set" vs "tea set").
+GENERIC_WORDS = {"set", "sets", "game", "games", "toy", "toys", "kit", "kits", "for", "kids", "kid", "and", "with",
+                 "the", "of", "children", "child", "baby", "fun", "play", "new", "best"}
 
 
 class AnswerDraft(BaseModel):
@@ -47,6 +53,8 @@ class AnswerDraft(BaseModel):
     answer: str = Field(..., description="On-screen answer with the given [n] citation markers after each fact.")
     # Optional: models sometimes omit it (v1b T22). The code then builds it, instead of discarding the answer.
     spoken_summary: str = Field("", description="At most 35 words, no citation markers, for text-to-speech.")
+    no_match: bool = Field(False, description="True only if none of the products is the type of product the user "
+                                              "asked for (e.g. only a tea set and a bath toy for 'board game').")
 
 
 # ---------------------------------------------------------------- helpers
@@ -120,9 +128,10 @@ def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[st
     reconciled = state.get("reconciled") or []
     flagged = flagged_doc_ids(state.get("critic") or {}, [r["doc_id"] for r in reconciled])
 
-    # With a child's age given, a product with no age grade is never preferred over one that fits:
-    # under 3 it is left out (small-parts risk), otherwise it is shown after the others, marked as not listed.
-    picks, no_age, left_out, dropped, unknown_names = [], [], [], [], []
+    # With a child's age given, a product with no age grade is left out for a child under 3 (small-parts risk).
+    # For an older child it keeps its relevance rank and is marked "age range not listed": moving it to the end
+    # let unrelated age-graded products push the one real match out of the top 3 (v2 T14).
+    picks, left_out, dropped, unknown_names = [], [], [], []
     for r in reconciled:
         p = rag_by_id.get(r["doc_id"], {})
         name = short_title(r["title"], 6)
@@ -145,13 +154,13 @@ def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[st
         elif min_rating is not None and p.get("rating") is not None and p["rating"] < min_rating:
             left_out.append(f"{name} is rated {p['rating']:g}, below {min_rating:g}")
         else:
-            (no_age if age is not None and min_age is None else picks).append((r, p))
+            picks.append((r, p))
     if len(unknown_names) == 1:
         left_out.append(f"{unknown_names[0]} doesn't list an age range")
     elif unknown_names:
         left_out.append(f"{len(unknown_names)} matches don't list an age range, so I can't confirm they suit a child under 3")
     in_stock_first = lambda rp: rp[0].get("availability") == "out_of_stock"  # noqa: E731  stable: keeps relevance order
-    picks = sorted(picks, key=in_stock_first) + sorted(no_age, key=in_stock_first)
+    picks = sorted(picks, key=in_stock_first)
     return picks[:TOP_N_ANSWER], left_out, dropped
 
 
@@ -264,7 +273,23 @@ def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict
         payload["previous_answer"] = state.get("draft_answer", "")
     system = system_prompt_for("answerer_system", guardrails=prompt_section("guardrails"))
     draft, meta = invoke_structured("answerer", AnswerDraft, system, json.dumps(payload, ensure_ascii=False))
-    return draft.answer.strip(), draft.spoken_summary.strip(), meta
+    return draft.answer.strip(), draft.spoken_summary.strip(), {**meta, "no_match": draft.no_match}
+
+
+def confirmed_no_match(state: AgentState, picks) -> str | None:
+    """The requested category if code agrees nothing matches it: no pick's title or features name the category.
+
+    The LLM's `no_match` alone is not trusted (it could hide good results); generic words like "set" don't count.
+    """
+    category = ((state.get("constraints") or {}).get("category") or "").strip()
+    words = [w for w in re.findall(r"[a-z]+", category.lower()) if w not in GENERIC_WORDS and len(w) > 2]
+    if not words:
+        return None
+    for r, p in picks:
+        text = f"{r.get('title') or ''} {p.get('features_snippet') or ''}".lower()
+        if any(re.search(rf"\b{re.escape(w.rstrip('s'))}", text) for w in words):
+            return None
+    return category
 
 
 FILLER_RE = re.compile(r"^.*\b(left out no|no products were left out|nothing was left out)\b.*$\n?", re.I | re.M)
@@ -357,7 +382,12 @@ def answerer_node(state: AgentState) -> dict:
         try:
             llm_text, llm_spoken, meta = llm_answer(state, picks, rows, left_out)
             llm_text, placed = place_markers(llm_text, rows)
-            if MARKER_RE.search(llm_text):
+            category = confirmed_no_match(state, picks) if meta.get("no_match") else None
+            if category:  # nothing retrieved is what the user asked for: say so instead of listing it
+                answer, spoken = NO_MATCH_ANSWER.format(category=category), NO_MATCH_SPOKEN.format(category=category)
+                picks, rows, citations, source = [], [], [], "no match (LLM, confirmed by code)"
+                warn = False
+            elif MARKER_RE.search(llm_text):
                 answer, source = drop_filler(llm_text, left_out), "llm"
                 spoken = llm_spoken.strip() or spoken  # template spoken summary if the model left it out
                 if placed:

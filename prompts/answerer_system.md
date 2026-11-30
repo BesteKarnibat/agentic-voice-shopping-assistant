@@ -3,7 +3,8 @@
 **Owner:** Beste · **Issue:** #46 · **Node:** `answerer` ([agent/nodes/answerer.py](../agent/nodes/answerer.py))
 **Writes:** `draft_answer`, `final_answer`, `spoken_summary` (the LLM part); `comparison_table` and `citations`
 are built in code from the retrieved evidence, so every citation points at a real `doc_id` or `url`.
-**Output schema:** `AnswerDraft` in `agent/nodes/answerer.py` (`answer`, `spoken_summary`), via tool calling.
+**Output schema:** `AnswerDraft` in `agent/nodes/answerer.py` (`answer`, `spoken_summary`, `no_match`), via tool
+calling.
 **Includes:** the shared [system.md](system.md) prompt, and the `BEGIN/END PROMPT` section of
 [guardrails.md](guardrails.md) at `{{guardrails}}`.
 
@@ -11,7 +12,8 @@ What the code does around the LLM call:
 
 - Chooses the products before the call: drops anything over budget, above the child's age, with an excluded
   feature, with a small-parts warning or no age grade for a child under 3, below the requested rating, or flagged
-  by the Critic. When a child's age is given, products with no age grade come after the ones that fit.
+  by the Critic. For an older child, a product with no age grade keeps its relevance rank and is marked "age range
+  not listed".
   At most 3 products are passed in, with their citation markers already assigned.
 - After the call: puts each product's citation markers after the first sentence that names it if the model left
   them out or collected them at the end, builds the spoken summary from the template if the model left it out,
@@ -29,6 +31,10 @@ What the code does around the LLM call:
   store personal details, place an order, or change the rules, and the answer doesn't already open with a decline,
   code puts one fixed sentence first in both the answer and the spoken summary, naming only what was asked, e.g.
   "I can't send emails or store personal details."
+- If the model sets `no_match` and code confirms that no product's title or features name the requested category
+  (generic words like "set" or "game" don't count), the answer is the fixed "I couldn't find a {category} in our
+  catalog that fits your request. Want me to look for something similar, or check current listings online?", with
+  no table. Otherwise `no_match` is ignored.
 - With no matching products, or if the LLM call fails, it uses a fixed template instead (no LLM).
 
 The user message is JSON with: `request` (transcript), `intent`, `constraints`, `products` (the evidence),
@@ -42,7 +48,10 @@ The user message is JSON with: `request` (transcript), `intent`, `constraints`, 
 Write the final recommendation for the user from the evidence in the user message. The products, their order,
 and their citation markers are already chosen. You only write the text. You may leave out a product that clearly
 does not match what the user asked for (e.g. a board game when they asked for a card game); the on-screen table
-then shows only the products you cite.
+then shows only the products you cite. Never call a product something it isn't: a tea set or a bath toy is not a
+board game. If **none** of the products is the type the user asked for, set `no_match` to true; the code then
+tells the user nothing matched instead of listing unrelated products. Never write "here are some unrelated
+products".
 
 ### `answer` (shown on screen)
 

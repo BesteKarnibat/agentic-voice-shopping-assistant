@@ -216,9 +216,10 @@ def test_toddler_never_gets_a_product_with_no_age_grade():
     assert "doesn't list an age range" in s["final_answer"] and "ages 8+" in s["final_answer"]
 
 
-def test_no_age_grade_goes_last_and_says_not_listed_for_older_child():
+def test_no_age_grade_keeps_its_rank_and_says_not_listed_for_older_child():
+    # v2 T14: the only real chemistry set had no age grade; moving it last let unrelated items push it out.
     s = _run(_state([CHEM_NO_AGE, GAME], child_age_years=8))
-    assert [r["doc_id"] for r in s["comparison_table"]] == ["d-game", "d-chem"]
+    assert [r["doc_id"] for r in s["comparison_table"]] == ["d-chem", "d-game"]
     assert "age range not listed" in s["final_answer"]
     assert WARNING_NOTE in s["final_answer"]
 
@@ -314,3 +315,38 @@ def test_mixed_request_decline_not_doubled_when_llm_declined(monkeypatch):
     s = ans.answerer_node(state)
     assert s["final_answer"].count("I can't send emails") == 1
     assert s["spoken_summary"].count("I can't") == 1
+
+
+def _llm(monkeypatch, text, no_match):
+    import agent.nodes.answerer as ans
+
+    class Settings:
+        provider = "openai"
+    monkeypatch.setattr(ans, "get_llm_settings", lambda node: Settings())
+    monkeypatch.setattr(ans, "llm_answer", lambda *a: (text, "Spoken.", {"no_match": no_match}))
+    return ans
+
+
+TEA_SET = _product("d-tea", "Green Toys Tea Set - BPA Free", 21.14, None, 2, 10, None, "durable kitchen play set")
+SUB = _product("d-sub", "Green Toys Submarine Bath Toy", 15.99, None, 0.5, 6)
+
+
+def test_no_match_confirmed_by_code_replaces_unrelated_products(monkeypatch):
+    ans = _llm(monkeypatch, "None of these are board games.", True)
+    s = ans.answerer_node(_state([TEA_SET, SUB], category="board game", child_age_years=8))
+    assert s["comparison_table"] == [] and s["citations"] == []
+    assert s["final_answer"].startswith("I couldn't find a board game in our catalog")
+    assert "Tea Set" not in s["final_answer"] and "[1]" not in s["final_answer"]
+
+
+def test_no_match_ignored_when_a_pick_names_the_category(monkeypatch):
+    ans = _llm(monkeypatch, "Family Card Game Night Edition is a fun pick [1].", True)
+    s = ans.answerer_node(_state([GAME, TEA_SET], category="card game"))
+    assert [r["doc_id"] for r in s["comparison_table"]] == ["d-game"]
+    assert "[1]" in s["final_answer"]
+
+
+def test_no_match_ignored_without_a_specific_category(monkeypatch):
+    ans = _llm(monkeypatch, "Family Card Game Night Edition is a fun pick [1].", True)
+    s = ans.answerer_node(_state([GAME], category="toy set"))
+    assert s["comparison_table"] and "[1]" in s["final_answer"]

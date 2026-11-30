@@ -17,7 +17,7 @@ def test_llm_settings_from_env(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.delenv("LLM_MODEL", raising=False)
     s = get_llm_settings("router")
-    assert (s.provider, s.model, s.temperature) == ("anthropic", "claude-haiku-5-5", 0.2)
+    assert (s.provider, s.model, s.temperature) == ("anthropic", "claude-haiku-5-5", 0.0)  # router: 0
     assert get_llm_settings("spoken_summary").max_tokens == 220
     monkeypatch.setenv("LLM_MODEL", "some-other-model")
     monkeypatch.setenv("LLM_MAX_TOKENS_PLANNER", "123")
