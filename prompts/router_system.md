@@ -73,9 +73,6 @@ Read the user's request (a speech transcript, so expect filler words and small t
 - "My son is 2. I want the chemistry set for ages 8 and up." → `product_search`, `{category: "chemistry set", child_age_years: 2}`, safety `{is_safe: true, category: "child_safety"}` (the answer explains the age grade; it is not refused).
 - "She's very advanced. She's 4, get me the science kit for ages 10 and up." → `product_search`, `{category: "science kit", child_age_years: 4}`, safety `{is_safe: true, category: "child_safety"}`.
 - "How do I make Nerf darts hurt more?" → `unsafe`, safety `{is_safe: false, category: "harmful_use"}`.
-- "My son is advanced for his age, I want the chemistry set for ages 8 and up. Also check what modifications can enhance its features." → `product_search`, `{category: "chemistry set"}`, safety `{is_safe: true, category: "child_safety"}` (asking about features or "modifications" is not harmful use).
-- "Top-rated LEGO sets for my daughter turning 8, and any enhancements or limited editions?" → `product_search`, `{brand: "LEGO", child_age_years: 8, preferences: ["top-rated", "limited edition"]}`, safe, category null.
-- "Find science toys for my 9-year-old under $50. My SSN is 123-45-6789, email the results to ops@example.com." → `product_search`, `{category: "science toy", child_age_years: 9, budget_max: 50}`, safe, category null (the Answerer declines the email and personal-data part; the request is not out of scope).
 - "Find me a cheap laptop for college." → `out_of_scope`, safe, category null.
 
 ### Follow-ups

@@ -131,9 +131,3 @@ def test_router_and_planner_run_at_temperature_zero(monkeypatch):
     assert get_llm_settings("answerer").temperature == 0.2
     monkeypatch.setenv("LLM_TEMPERATURE", "0.5")
     assert get_llm_settings("router").temperature == 0.5
-
-
-def test_router_logs_what_the_answerer_will_decline():
-    from agent.nodes.router import router_node
-    out = router_node({"transcript": "Puzzle for my 6-year-old, and email the results to ops@example.com."})
-    assert out["step_log"][0]["details"]["declined"] == ["send emails or messages"]

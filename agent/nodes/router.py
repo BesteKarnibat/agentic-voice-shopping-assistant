@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 
-from agent.declines import declined_parts
 from agent.history import new_message
 from agent.llm import invoke_structured
 from agent.prompts import prompt_section, system_prompt_for
@@ -97,8 +96,4 @@ def router_node(state: AgentState) -> dict:
     summary = f"intent={update['intent']}" + (f", constraints={shown}" if shown else "")
     if update["safety"].get("category"):
         summary += f", safety={update['safety']['category']}{'' if update['safety']['is_safe'] else ' (UNSAFE)'}"
-    # A mixed request keeps its shopping intent; the Answerer declines the rest (agent/declines.py).
-    declined = declined_parts(transcript)
-    if declined:
-        summary += f", will decline: {', '.join(declined)}"
-    return {**update, **log_step("router", summary, input=transcript, output=update, declined=declined, **meta)}
+    return {**update, **log_step("router", summary, input=transcript, output=update, **meta)}

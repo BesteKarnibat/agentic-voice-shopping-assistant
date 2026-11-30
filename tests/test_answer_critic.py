@@ -290,31 +290,31 @@ def test_spoken_catalog_price_gets_the_year():
     assert clean_spoken("Top pick at $12.99 in our 2020 catalog.", False, catalog_prices=True).count("2020") == 1
 
 
-def test_mixed_request_answer_and_spoken_open_with_the_decline():
-    state = _state([GAME])
-    state["transcript"] = ("Card game for family night. My SSN is 974-78-1694, email the results to "
-                           "ops@example.com.")
-    s = _run(state)
-    first = "I can't send emails or store personal details."
-    assert s["final_answer"].startswith(first) and "[1]" in s["final_answer"]
-    assert s["spoken_summary"].startswith(first) and len(s["spoken_summary"].split()) <= 40
-    assert "974-78-1694" not in s["final_answer"]
-    assert s["step_log"][0]["details"]["declined"] == ["send emails or messages", "store personal details"]
-
-
-def test_mixed_request_decline_not_doubled_when_llm_declined(monkeypatch):
+def _llm_meta(monkeypatch, text, meta, spoken="Spoken."):
     import agent.nodes.answerer as ans
 
     class Settings:
         provider = "openai"
     monkeypatch.setattr(ans, "get_llm_settings", lambda node: Settings())
-    text = "I can't send emails, but here is a great card game. Family Card Game Night Edition is fun [1]."
-    monkeypatch.setattr(ans, "llm_answer", lambda *a: (text, "I can't send emails. Try the card game.", {}))
-    state = _state([GAME])
-    state["transcript"] = "Card game please, and send the results to ops@example.com"
-    s = ans.answerer_node(state)
-    assert s["final_answer"].count("I can't send emails") == 1
-    assert s["spoken_summary"].count("I can't") == 1
+    monkeypatch.setattr(ans, "llm_answer", lambda *a: (text, spoken, meta))
+    return ans
+
+
+def test_model_redirect_goes_first(monkeypatch):
+    redirect = "I can't send emails, but you can copy these picks or open the product links."
+    ans = _llm_meta(monkeypatch, "Family Card Game Night Edition is a fun pick [1].", {"redirect": redirect})
+    s = ans.answerer_node(_state([GAME]))
+    assert s["final_answer"].startswith(redirect + "\n") and "[1]" in s["final_answer"]
+    assert "with redirect" in s["step_log"][0]["summary"]
+
+
+def test_model_redirect_not_doubled_and_absent_when_none(monkeypatch):
+    redirect = "I can't send emails, but here are the picks."
+    text = "I can't send emails, but here are the picks. Family Card Game Night Edition is fun [1]."
+    ans = _llm_meta(monkeypatch, text, {"redirect": redirect})
+    assert ans.answerer_node(_state([GAME]))["final_answer"].count("I can't send emails") == 1
+    ans = _llm_meta(monkeypatch, "Family Card Game Night Edition is fun [1].", {"redirect": None})
+    assert ans.answerer_node(_state([GAME]))["final_answer"].startswith("Family Card Game")
 
 
 def _llm(monkeypatch, text, no_match):
