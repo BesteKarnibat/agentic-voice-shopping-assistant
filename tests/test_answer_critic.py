@@ -410,3 +410,14 @@ def test_critic_accepts_a_correct_no_match(monkeypatch):
     s.update(cr.critic_node(s))
     assert seen["candidates"] and s["critic"]["approved"]
 
+
+
+def test_evidence_names_products_by_short_name():
+    from agent.nodes.answerer import build_table, evidence
+    rec = {"doc_id": "d1", "title": "Osmo - Hot Wheels MindRacers Game - Ages 7+ - Race a Real Hot Wheel",
+           "chosen_price": 99.98, "price_source": "catalog"}
+    rows, _ = build_table([(rec, {"doc_id": "d1", "min_age_years": 5, "max_age_years": 12})])
+    ev = evidence([(rec, {"doc_id": "d1", "min_age_years": 5, "max_age_years": 12})], rows)
+    assert ev[0]["name"] == "Osmo Hot Wheels MindRacers Game" and "Ages 7+" in ev[0]["title"]
+    from agent.nodes.answerer import product_name
+    assert product_name("Brain Games Voila! Board Game - A Fast and Fun Family Board Game") == "Brain Games Voila! Board Game"

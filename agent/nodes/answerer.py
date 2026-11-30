@@ -250,6 +250,16 @@ def template_answer(picks, rows, left_out, child_age=None) -> tuple[str, str]:
     return answer, spoken
 
 
+def product_name(title: str) -> str:
+    """A short name for the answer: the head of the listing title, plus its next part when the head is only a
+    brand ('Osmo - Hot Wheels MindRacers Game - Ages 7+ ...' -> 'Osmo Hot Wheels MindRacers Game')."""
+    head = short_title(title)
+    parts = [p.strip() for p in title.split(" - ")]
+    if len(head.split()) <= 2 and len(parts) > 1 and parts[0] == head:
+        return f"{head} {short_title(parts[1])}"
+    return head
+
+
 def evidence(picks, rows, web_results=None) -> list[dict]:
     """Only the chosen products' facts go to the LLM, plus the text of each product's matched live listing."""
     snippets = {w.get("url"): w.get("snippet") for w in web_results or []}
@@ -257,7 +267,7 @@ def evidence(picks, rows, web_results=None) -> list[dict]:
     for row, (r, p) in zip(rows, picks):
         out.append({
             "rank": row["rank"], "doc_id": row["doc_id"], "citation_markers": row["citation_markers"],
-            "title": r["title"], "brand": r.get("brand"),
+            "name": product_name(r["title"]), "title": r["title"], "brand": r.get("brand"),
             "price": r.get("chosen_price"), "price_source": r.get("price_source"), "price_label": price_label(row),
             "catalog_price": r.get("catalog_price"), "live_price": r.get("live_price"),
             "availability": r.get("availability"), "rating": p.get("rating"),
