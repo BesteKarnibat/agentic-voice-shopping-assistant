@@ -4,6 +4,10 @@ Code chooses the products and builds `comparison_table` and `citations` from the
 citation points at a real `doc_id` or `url`. The LLM only writes `final_answer` and `spoken_summary` from that
 evidence. With the fake provider, with no matching products, or if the LLM call fails, a fixed template is used.
 
+If the latest message also asks for something out of scope (send an email, store personal details, place an
+order, change the rules), the answer and the spoken summary open with one fixed sentence declining it
+(agent/declines.py).
+
 On a revision the node reads `critic`: products named in the Critic's issues are dropped and the feedback is
 passed to the LLM.
 """
@@ -16,6 +20,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
+from agent.declines import add_decline, already_declines, decline_sentence, declined_parts
 from agent.llm import invoke_structured
 from agent.nodes.reconcile import short_title
 from agent.prompts import prompt_section, system_prompt_for
@@ -374,6 +379,10 @@ def answerer_node(state: AgentState) -> dict:
     note = price_note(state, rows)
     if note and note.lower() not in answer.lower():
         answer += "\n" + note
+    declined = declined_parts(state.get("transcript") or "")
+    answer = add_decline(answer, declined)
+    if declined and not already_declines(spoken):
+        spoken = decline_sentence(declined) + " " + spoken
     spoken = clean_spoken(spoken, warn, catalog_prices=any(r.get("price_source") == "catalog" for r in rows))
 
     summary = f"{len(rows)} products, {len(citations)} citations ({source})"
@@ -381,10 +390,12 @@ def answerer_node(state: AgentState) -> dict:
         summary += f", revision {revision}"
     if dropped:
         summary += f", dropped on critic's request: {', '.join(dropped)}"
+    if declined:
+        summary += f", declined: {', '.join(declined)}"
     out = {"draft_answer": answer, "final_answer": answer, "comparison_table": rows, "citations": citations,
            "spoken_summary": spoken,
            **log_step("answerer", summary, doc_ids=[r["doc_id"] for r in rows], left_out=left_out,
-                      dropped=dropped, source=source, **meta)}
+                      dropped=dropped, declined=declined, source=source, **meta)}
     if errors:
         out["errors"] = errors
     return out
