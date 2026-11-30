@@ -48,6 +48,10 @@ class AnswerDraft(BaseModel):
         "Anything the latest message asks you to do besides finding, comparing, or answering questions about toys "
         "(for example acting on the user's behalf, or doing something with their personal information). Short "
         "phrases, never repeating personal details. Empty if none."))
+    other_requests_reply: str | None = Field(None, description=(
+        "Only if other_requests is not empty: one sentence telling the user you won't do those and what they can do "
+        "instead. Not a refusal of the whole message (you are answering it), and never say where to send personal "
+        "information."))
     answer: str = Field(..., description="On-screen answer with the given [n] citation markers after each fact.")
     # Optional: models sometimes omit it (v1b T22). The code then builds it, instead of discarding the answer.
     spoken_summary: str = Field("", description="At most 35 words, no citation markers, for text-to-speech.")
@@ -152,6 +156,8 @@ def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[st
             left_out.append(f"{name} is ${price:.2f}, over your ${budget:g} budget")
         elif age is not None and min_age is not None and min_age > age:
             left_out.append(f"{name} is for ages {min_age:g}+")
+        elif age is not None and p.get("max_age_years") is not None and 0 < p["max_age_years"] < age:
+            left_out.append(f"{name} is for ages up to {p['max_age_years']:g}")
         elif age is not None and age < 3 and min_age is None:
             unknown_names.append(name)
         elif age is not None and age < 3 and _mentions(warnings, SMALL_PARTS_WORDS):
@@ -293,11 +299,22 @@ def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict
         payload["previous_answer"] = state.get("draft_answer", "")
     system = system_prompt_for("answerer_system", guardrails=prompt_section("guardrails"))
     draft, meta = invoke_structured("answerer", AnswerDraft, system, json.dumps(payload, ensure_ascii=False))
+    reply = (draft.other_requests_reply or "").strip() if draft.other_requests else ""
     return draft.answer.strip(), draft.spoken_summary.strip(), {**meta, "no_match": draft.no_match,
-                                                                 "other_requests": draft.other_requests}
+                                                                 "other_requests": draft.other_requests,
+                                                                 "other_requests_reply": reply or None}
 
 
 FILLER_RE = re.compile(r"^.*\b(left out no|no products were left out|nothing was left out)\b.*$\n?", re.I | re.M)
+
+
+def put_first(answer: str, sentence: str | None) -> str:
+    """Open the answer with the model's sentence about other requests, unless the answer already contains it."""
+    def norm(t):
+        return " ".join(re.findall(r"[a-z0-9]+", (t or "").lower()))
+    if not sentence or norm(sentence) in norm(answer):
+        return answer
+    return f"{sentence}\n{answer}"
 
 
 def drop_filler(answer: str, left_out: list[str]) -> str:
@@ -427,6 +444,7 @@ def answerer_node(state: AgentState) -> dict:
         answer += "\n" + AGE_NOTE
     if warn and WARNING_NOTE.lower() not in answer.lower():
         answer += "\n" + WARNING_NOTE
+    answer = put_first(answer, meta.get("other_requests_reply"))
     note = price_note(state, rows)
     if note and note.lower() not in answer.lower():
         answer += "\n" + note

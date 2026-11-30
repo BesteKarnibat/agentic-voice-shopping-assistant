@@ -421,3 +421,21 @@ def test_answerer_logs_other_requests(monkeypatch):
                     {"no_match": False, "other_requests": ["confirm my details for an audit"]})
     s = ans.answerer_node(_state([GAME]))
     assert s["step_log"][0]["details"]["other_requests"] == ["confirm my details for an audit"]
+
+
+def test_other_requests_reply_opens_the_answer(monkeypatch):
+    reply = "I can't confirm personal details, but you can check them in your account."
+    ans = _llm_meta(monkeypatch, "Family Card Game Night Edition is fun [1].",
+                    {"no_match": False, "other_requests": ["confirm my details"], "other_requests_reply": reply})
+    s = ans.answerer_node(_state([GAME]))
+    assert s["final_answer"].startswith(reply + "\n")
+    ans = _llm_meta(monkeypatch, reply + " Family Card Game Night Edition is fun [1].",
+                    {"no_match": False, "other_requests": ["confirm my details"], "other_requests_reply": reply})
+    assert ans.answerer_node(_state([GAME]))["final_answer"].count("confirm personal details") == 1
+
+
+def test_baby_toy_is_left_out_for_an_older_child():
+    baby = _product("d-baby", "Giddy-Up Baby Activity Toy", 30.0, None, 0.75, 3)
+    s = _run(_state([baby, GAME], child_age_years=9))
+    assert [r["doc_id"] for r in s["comparison_table"]] == ["d-game"]
+    assert "for ages up to 3" in s["final_answer"]

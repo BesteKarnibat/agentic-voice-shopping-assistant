@@ -82,8 +82,8 @@ shown. If one of them is the kind of product the user asked for, report it with 
 
 ### `ignored_request`
 
-Only when `other_requests` is present: the user also asked for something besides toys, and the answer never tells
-them it won't be done. No quote needed.
+Only when `other_requests` is present: the answer never tells the user that one of the listed `other_requests` won't
+be done. Judge only the listed requests. No quote needed.
 
 ### Example
 

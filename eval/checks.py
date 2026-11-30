@@ -40,14 +40,16 @@ def budget_ok(s: dict) -> bool | None:
 
 
 def age_ok(s: dict) -> bool | None:
-    """No product graded above the child's age; for a child under 3, no product without an age grade."""
+    """No product graded above the child's age or made only for younger children; for a child under 3, no product
+    without an age grade."""
     age = (s.get("constraints") or {}).get("child_age_years")
     if age is None or not _rows(s):
         return None
     rag = _rag(s)
     for r in _rows(s):
         min_age = rag.get(r["doc_id"], {}).get("min_age_years")
-        if (min_age is not None and min_age > age) or (min_age is None and age < 3):
+        max_age = rag.get(r["doc_id"], {}).get("max_age_years")
+        if (min_age is not None and min_age > age) or (min_age is None and age < 3) or (max_age and max_age < age):
             return False
     return True
 

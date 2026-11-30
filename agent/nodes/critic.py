@@ -151,6 +151,8 @@ def code_checks(state: AgentState) -> dict[str, list[str]]:
             violations.append(f"Product {tag} is ${row['price']:.2f}, budget is ${budget:g}.")
         if age is not None and p.get("min_age_years") is not None and p["min_age_years"] > age:
             safety.append(f"Product {tag} is for ages {p['min_age_years']:g}+, but the child is {age:g}.")
+        if age is not None and p.get("max_age_years") and p["max_age_years"] < age:
+            violations.append(f"Product {tag} is for ages up to {p['max_age_years']:g}, but the child is {age:g}.")
         if age is not None and age < 3 and p.get("min_age_years") is None:
             safety.append(f"Product {tag} has no age grade, but the child is under 3.")
         if age is not None and age < 3 and any(w in warnings for w in SMALL_PARTS_WORDS):
