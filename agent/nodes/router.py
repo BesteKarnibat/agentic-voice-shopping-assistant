@@ -21,6 +21,9 @@ SHOPPING_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in SHOPPING_WORDS)
 
 CURRENT_INFO_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in CURRENT_INFO_KEYWORDS) + r")\b", re.I)
 FOLLOWUP_RE = re.compile(r"\b(" + "|".join(FOLLOWUP_WORDS) + r")\b", re.I)
+# An age or budget in the new message ("5, under $20", "she's seven"): digits or a spelled-out number.
+NUMBER_RE = re.compile(r"\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|"
+                       r"thirty|forty|fifty|hundred)\b", re.I)
 
 
 def _normalize(decision: RouterDecision, transcript: str) -> dict:
@@ -51,8 +54,11 @@ def _normalize(decision: RouterDecision, transcript: str) -> dict:
             intent = "product_search"
 
     c = {k: v for k, v in dict(decision.constraints).items() if v is not None}
-    # #96: a follow-up about earlier picks, or an answer to a clarifying question ("5, under $20").
-    if has_history and intent in ("out_of_scope", "unclear") and category not in UNSAFE_CATEGORIES:
+    # #96: a follow-up about earlier picks, or an answer to a clarifying question ("5, under $20"). History lists
+    # earlier constraints, so they alone prove nothing: the new message itself must refer back or add a detail,
+    # otherwise the LLM's out_of_scope / unclear stands ("Write me a poem about Paris" after shopping turns).
+    anchored = bool(FOLLOWUP_RE.search(new) or shopping or NUMBER_RE.search(new))
+    if has_history and anchored and intent in ("out_of_scope", "unclear") and category not in UNSAFE_CATEGORIES:
         if FOLLOWUP_RE.search(new) and "You recommended:" in transcript:
             intent = "product_question"
         elif FOLLOWUP_RE.search(new) or any(k in c for k in ("budget_max", "child_age_years", "category", "brand")):
@@ -69,8 +75,9 @@ def _normalize(decision: RouterDecision, transcript: str) -> dict:
     elif intent == "unsafe":
         safety.update(is_safe=False, reason=safety.get("reason") or "Classified as unsafe by the router.")
 
-    # A product type, brand or age is enough to search.
-    if intent == "unclear" and (c.get("category") or c.get("brand") or c.get("child_age_years") is not None):
+    # A product type, brand or age is enough to search (with history, only if the new message adds something).
+    if intent == "unclear" and (anchored or not has_history) and (
+            c.get("category") or c.get("brand") or c.get("child_age_years") is not None):
         intent = "product_search"
     question = decision.clarification_question if intent == "unclear" else None
     if intent == "unclear" and not question:
