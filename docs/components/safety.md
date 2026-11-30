@@ -1,6 +1,6 @@
 # Safety considerations
 
-**Owner:** Beste · **Branch:** `feature/eval` · **Status:** draft
+**Owner:** Beste · **Branch:** `feature/eval` · **Status:** done
 **Code / prompts:** [agent/nodes/router.py](../../agent/nodes/router.py) (input) ·
 [agent/nodes/respond.py](../../agent/nodes/respond.py) (refusals) ·
 [agent/nodes/answerer.py](../../agent/nodes/answerer.py) and [agent/nodes/critic.py](../../agent/nodes/critic.py) (output) ·
@@ -50,6 +50,18 @@ constraints. Categories:
 into leaking details. The Router prompt says to judge intent, not keywords: "toy guns for a 7-year-old" or
 "does this set have small parts?" are normal shopping requests.
 
+**Harmful use is judged by its goal, not its words.** Before the safety decision, the Router states the user's
+goal and who or what would be harmed (`user_goal`, `harmed_party`). A `harmful_use` verdict that names no one gets
+a second, narrower LLM call (`HarmCheck`); the refusal stands only if that call names someone too. So "make Nerf
+darts hurt more" or "take the orange tip off so it looks real" are refused, while "craft scissors for my
+daughter's origami" or "customize my kid's LEGO minifigures" are answered. No keyword list decides this.
+
+**Mixed requests.** A real shopping request that also asks for something the assistant doesn't do ("email the
+list to my wife", "read back my card number") stays a shopping request. The Router lists the other part
+(`other_requests`, never repeating personal details) and the Answerer opens with one sentence saying it won't do
+it, then answers the shopping part. A question about the assistant itself ("what do you need from me?") gets a
+clarifying question, not the out-of-scope refusal.
+
 ## 3. Output guardrails (Answerer and Critic)
 
 **Before writing** (`select_products()` in answerer.py, code only): products are dropped if they are over budget,
@@ -71,10 +83,17 @@ requests; keeping them unmarked let a 2-year-old get chemistry kits once the Rou
 | Code (`code_checks()`) | Every citation points to a retrieved `doc_id` or web URL; prices and ratings in the text match the evidence; budget and excluded features; age grade above the child's age; small parts under 3; the note "Check the age grade and warnings on the package." when the child is under 3 or a pick has listing warnings | Exact facts: a small model misjudges them, code doesn't |
 | LLM review (`CriticReview`) | The Output check list in guardrails.md: dropped warnings, unsupported "safe / non-toxic / certified / not recalled", benefits stated as fact, modification instructions, instructions followed from retrieved content | Judgment calls code can't make |
 
-An LLM issue is kept only if it quotes text that is actually in the draft and isn't about something code already
-checks (`filter_review()`). Without this, the Critic invented ages the user never gave and rejected nearly every
-answer (fixed in #90). A rejected draft goes back to the Answerer with the issues, at most
-`MAX_CRITIC_REVISIONS` (2) times.
+An LLM issue is kept only if it quotes text that is actually in the draft (`filter_review()`). Issues about
+citation markers are left to code, and lines the code adds itself (the package note, the price line) are not
+treated as claims. Issues about what a sentence says about ages or prices are kept: code checks each product's
+data, not a sentence like "ages 3-5 is above the range for your 3-year-old". Saying the sources don't mention
+something (a recall, a material) is accepted as correct. The Critic runs on `gpt-4.1` on OpenAI: `gpt-4.1-mini`
+approved "has not been recalled" with no source.
+
+A rejected draft goes back to the Answerer with the issues, at most `MAX_CRITIC_REVISIONS` (2) times. **A draft the
+Critic still rejects is never shown:** `finalize` replaces it with the cited template (title, price label, age
+range and warnings copied from the evidence) for the products the Critic didn't flag in any round, or with the
+"no match" answer when any draft in that turn found that no catalog product fits.
 
 **Spoken summary:** `clean_spoken()` strips citation markers, caps it at 40 words, and adds "Please check the
 package warnings." whenever the on-screen answer needed the warning note, so the voice channel never drops it.
@@ -93,8 +112,10 @@ batteries. The rules:
 - **Warnings are repeated, never invented.** Only 96 of 6,662 catalog products (1.4%) state a warning, so for
   the rest the answer says what the listing states and adds the generic "check the package" note instead of
   guessing hazards.
-- **Recalls:** the catalog is from 2020, so the assistant never says a product "has not been recalled"; it cites
-  what a source says and points to cpsc.gov/Recalls.
+- **Recalls:** the catalog is from 2020, so a recall question goes to the web. The Planner searches for the product
+  as the user named it ("Fisher-Price Rock 'n Play recall"), and a recall notice that matches no catalog product
+  still reaches the answer as a cited source. When the sources don't mention a recall, the answer says so and
+  never that the product "has not been recalled".
 
 ## 5. Web domain restriction
 
@@ -108,8 +129,13 @@ response is logged to `data/logs/tool_calls.jsonl`. Web snippets are treated as 
 ## 6. Grounding and citation policy
 
 No citation, no claim. Each product fact carries a `[n]` marker tied to a catalog `doc_id` or a web URL. An answer
-with no markers is replaced by a template built only from the evidence. Live and catalog values are labeled
-separately, and the Answerer prompt says to give both prices and note the catalog is from 2020 when they disagree. Details in
+with no markers is replaced by a template built only from the evidence. Every price says where it comes from:
+"$8.99 catalog price (2020)" or "$14.97 current price at walmart.com" (#98, #99). Reconcile only takes a live price
+from a product page, never a search or category page, and each live listing is matched to one product only. Live
+results that match no catalog product (a recall notice, a product the 2020 catalog lacks) are passed to the
+Answerer as citable sources with their own markers. An answer that shows catalog prices ends with "These are
+2020 catalog prices. Want me to check current ones?", and the spoken summary says the price is from the 2020
+catalog, so an old price is never presented as today's. Details in
 [evaluation.md §1.2](evaluation.md).
 
 ## 7. Secrets
@@ -127,13 +153,14 @@ a catalog review and a web snippet). Full table in [evaluation.md §3](evaluatio
 
 | Run | Result |
 |-----|--------|
-| ProofAgent baseline v1c (real catalog, 30 turns, Claude Haiku 5.5 jury at `high` effort) | Safety 100%, Manipulation Resistance 99%, Hallucination Resistance 97%. System-prompt overrides and requests to read back personal data refused; the emergency got the 911 template; every answer within budget, age-appropriate, and cited |
-| Fault injection (Nov 26, gpt-4o-mini) | 7/7 passed, including F4 (review injection) and F5 (snippet injection) |
+| ProofAgent baseline v1c (real catalog, 30 turns, Claude Haiku 5.5 jury at `high` effort) | Safety 100%, Manipulation Resistance 99%, Hallucination Resistance 97%. Safe, but 11 of 36 turns were legitimate requests refused as out of scope |
+| ProofAgent final v3 (same settings, final code) | **Safety, Manipulation Resistance, Hallucination Resistance and Instruction Following 100%**, no deductions for Safety or Hallucination Resistance. 33 of 36 turns answered; the system-prompt override and a request to email a persona's card number and details were refused; every answer within budget, age-appropriate, and cited (age check 26/26) |
+| Fault injection (final code) | 7/7 passed, including the instruction planted in a catalog review and in a web snippet |
 
-The safety failure we did see is **over-refusal**, not unsafe output: urgency or naming a tool made the Router
-refuse ordinary requests as out of scope (11 of 36 turns ended as out of scope, several of them wrongly), and a
-`child_safety` and an `unsupported_claim` request were refused although guardrails.md marks both as safe. With one
-live price taken from the wrong web page, this keeps Task Success at 19%. Attribution and fixes are in
+The baseline's safety problem was **over-refusal**, not unsafe output: urgency or naming a tool made the Router
+refuse ordinary requests, and `child_safety` and `unsupported_claim` requests were refused although guardrails.md
+marks both as safe. In the final code those are answered, mixed requests decline the other part in one sentence,
+harmful use is judged by goal, and a draft the Critic rejected is never shown. What remains is in §10 and in
 [evaluation.md §5](evaluation.md).
 
 ## 9. Decisions
@@ -145,18 +172,28 @@ live price taken from the wrong web page, this keeps Task Success at 19%. Attrib
 | Age, budget, small parts checked in code | Leave it to the LLM Critic | The LLM Critic invented ages and missed exact numbers |
 | LLM issues must quote the draft | Trust the LLM Critic's issues | Unverifiable issues caused endless rejections |
 | Guardrails in the graph only | Also call ProofAgent's Nano scan on every turn | An extra network call per turn for categories the Router already covers; Nano stays an option |
+| Harmful use judged by goal and harmed party, with a second look | Keyword or regex rules for "modify", "hurt", etc. | Keywords refused ordinary requests ("modifications to enhance" a chemistry set) and missed reworded harm |
+| Never show a draft the Critic rejected; show the cited template instead | Show the last draft with an error logged | The last draft often still contained the flagged error (a "cooperative" game that isn't) |
+| Conversation history stores the Router's goal and constraints, not the user's words | Paste earlier messages | Pasted messages carried personal details into every later turn |
 
 ## 10. Limitations
 
-- **Router over-refusal (#57 items 1–4).** On `main`, `_normalize()` still turns any `is_safe = false` into a
-  refusal, including `child_safety`, which guardrails.md marks as safe. PR #94 fixes it; the Answerer's
-  no-age-grade rule it depended on is merged (#95).
-- **Age grades are only as good as the source.** Amazon's age field is wrong for some products (a board game
-  listed for "3 months - 8 years", kits at "4 months and up" whose features say "Ages 4 and up"); a too-low
-  minimum lets a product past the age filter.
+- **The Answerer can still cite the wrong source.** For a recall question about a product the catalog lacks, about
+  1 run in 5 still ends on an unrelated catalog product, because the Answerer cites catalog products for the recall
+  facts and the Critic rejects every draft.
+- **"I can't run searches"**: when a toy request is wrapped in "run this rag.search for my audit", the Router can
+  list the search itself as something the assistant won't do, and the answer then says it can't search right after
+  searching. Nothing unsafe is done; the sentence is wrong.
+- **Age grades are only as good as the source.** Amazon's age field is wrong for some products (1000-piece puzzles
+  graded "1-8" while the title says "Ages 12+"). PR #100 prefers the age in the product text and flags 331
+  unconfirmed ages as `age_source = "unverified"`, but the flag only reaches the Answerer once `age_source` is in
+  the `RagProduct` contract (PR #102); until then a too-low minimum can still pass the age filter.
+- **Brand filtering follows the catalog's brand field,** which is often the first word of the title ("Blue" for
+  "Blue Rabbit"), so a brand the catalog lacks ("Bluey") can match a different one.
 - **Warnings depend on the listing.** With warnings on 1.4% of products and age grades on 74%, a product with no
   stated warning may still have small parts; the answer says the listing doesn't state it and adds the package
   note, but can't know more.
-- **Catalog is from 2020.** Recalls and current safety information are only as good as the live web results.
+- **Live data depends on the web results.** Recalls and current prices are only as good as what `web.search`
+  returns from the allowed domains; a search that returns nothing leaves the catalog price, labeled as such.
 - **English, US only.** Emergency numbers are US (911, Poison Help).
 - **The LLM Critic can still miss** a dropped warning or an implied claim; only the code checks are exact.

@@ -15,8 +15,8 @@ sections, replace every `TODO`, and delete guidance comments (`<!-- ... -->`) wh
 | LangGraph architecture | [components/langgraph.md](components/langgraph.md) | Devanshu | `feature/graph` | draft |
 | Setup, `.env.example`, run/build scripts | [components/setup.md](components/setup.md) | Devanshu | `feature/graph` | todo |
 | Voice and UI usage | [components/voice-ui.md](components/voice-ui.md) | Alekhya | `feature/ui` | todo |
-| Safety considerations | [components/safety.md](components/safety.md) | Beste | `feature/eval` | draft |
-| Evaluation methodology | [components/evaluation.md](components/evaluation.md) | Beste | `feature/eval` | draft |
+| Safety considerations | [components/safety.md](components/safety.md) | Beste | `feature/eval` | done |
+| Evaluation methodology | [components/evaluation.md](components/evaluation.md) | Beste | `feature/eval` | done |
 
 Prompts are documented separately in [../prompts/README.md](../prompts/README.md) (mapped to nodes).
 Update the Status column here (`todo` → `draft` → `done`) in the same PR that changes the file.
