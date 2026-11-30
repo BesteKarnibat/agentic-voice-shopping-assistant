@@ -105,6 +105,7 @@ def planner_node(state: AgentState) -> dict:
         "reasoning": reasoning,
     }
     tools = "rag.search + web.search" if use_web else "rag.search only"
+    # agent/signals.py reads web_reason, referenced_products and referenced_doc_ids from this log entry.
     out = {"plan": plan, **log_step("planner", f"{tools}: {reasoning}", plan=plan, web_reason=web_reason,
                                     web_reason_model=draft.web_reason if use_web else None,
                                     verify=draft.verify, referenced_products=refs,

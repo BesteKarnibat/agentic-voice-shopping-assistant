@@ -5,10 +5,10 @@ Similarity ignores generic words and the brand, so two Hasbro board games don't 
 
 from __future__ import annotations
 
-from agent.signals import wants_live
 import re
 from urllib.parse import urlsplit
 
+from agent.signals import wants_live
 from config import graph as cfg
 from contracts.state import AgentState, ReconciledProduct, log_step
 

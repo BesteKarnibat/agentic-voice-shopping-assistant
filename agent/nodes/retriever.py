@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from agent.history import recommended_products
-from agent.signals import planner_detail
 import asyncio
 import time
 
 from pydantic import ValidationError
 
+from agent.history import recommended_products
 from agent.mcp_client import ToolError, get_mcp_client
 from agent.nodes.reconcile import short_title
+from agent.signals import planner_detail
 from config import graph as cfg
 from contracts.state import AgentState, log_step
 from contracts.tool_schemas import RagSearchInput, RagSearchOutput, WebSearchInput, WebSearchOutput

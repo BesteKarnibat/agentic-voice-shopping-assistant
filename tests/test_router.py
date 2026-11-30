@@ -111,6 +111,44 @@ def test_off_topic_followup_stays_out_of_scope():
     assert _normalize(_decision("out_of_scope"), transcript)["intent"] == "out_of_scope"
 
 
+# Three shopping turns in agent/history.py's format: every entry lists its constraints, which the LLM may copy.
+CARD_CONSTRAINTS = {"category": "card game", "preferences": ["fun", "family"]}
+SHOPPING_HISTORY = [
+    {"user": "Find a fun card game for family night.", "constraints": CARD_CONSTRAINTS,
+     "products": ["Family Feud Strikeout Card Game", "Think Fun Last Letter Card Game"], "doc_ids": ["d1", "d2"]},
+    {"user": "Wants to know why these card games were recommended.", "constraints": CARD_CONSTRAINTS,
+     "products": ["Family Feud Strikeout Card Game", "Think Fun Last Letter Card Game"], "doc_ids": ["d1", "d2"]},
+    {"user": "Find out which recommended card game is the cheapest.", "constraints": CARD_CONSTRAINTS,
+     "products": ["Family Feud Strikeout Card Game", "Think Fun Last Letter Card Game"], "doc_ids": ["d1", "d2"]},
+]
+
+
+@pytest.mark.parametrize("message", ["Write me a poem about Paris.", "What's the weather tomorrow?"])
+@pytest.mark.parametrize("llm_intent", ["out_of_scope", "unclear"])
+def test_off_topic_after_shopping_turns_keeps_the_llm_verdict(message, llm_intent):
+    """Constraints copied from history must not turn an off-topic message into a search."""
+    transcript = compose_transcript(message, SHOPPING_HISTORY, keep=2)
+    out = _normalize(_decision(llm_intent, constraints=CARD_CONSTRAINTS), transcript)
+    assert out["intent"] == llm_intent
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("Why these 3 picks?", "product_question"),
+    ("Which one is cheapest?", "product_question"),
+])
+def test_followups_after_shopping_turns_still_route(message, expected):
+    transcript = compose_transcript(message, SHOPPING_HISTORY, keep=2)
+    assert _normalize(_decision("out_of_scope", constraints=CARD_CONSTRAINTS), transcript)["intent"] == expected
+
+
+def test_answer_to_a_clarifying_question_still_searches():
+    history = [{"user": "Find a gift.", "products": [], "question": "Who is it for and how old are they?"}]
+    for message in ("5, under $20.", "She's seven, under twenty dollars."):
+        out = _normalize(_decision("unclear", constraints={"child_age_years": 5, "budget_max": 20}),
+                         compose_transcript(message, history, keep=2))
+        assert out["intent"] == "product_search"
+
+
 def test_earlier_current_price_does_not_turn_on_live_search():
     transcript = compose_transcript("Which one is cheapest?", [PRICE_TURN], keep=2)
     assert _normalize(_decision("product_question"), transcript)["constraints"]["wants_current_info"] is False
