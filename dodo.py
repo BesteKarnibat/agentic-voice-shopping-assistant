@@ -171,7 +171,7 @@ def task_eval_checks():
 
 
 def task_eval():
-    """Full ProofAgent evaluation on the real index, then the deterministic checks (EVAL_AGENT_VERSION=v2 ...)."""
+    """Full ProofAgent evaluation on the real index, then the deterministic checks (EVAL_AGENT_VERSION=v3 ...)."""
     return {
         "actions": [f'"{PYTHON}" -m eval.run', f'"{PYTHON}" -m eval.checks'],
         "file_dep": [CHROMA_DIR / "chroma.sqlite3"],

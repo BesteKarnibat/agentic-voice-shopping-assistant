@@ -310,7 +310,8 @@ evidence trail. Uploads go through `eval/upload_report.py` (§2) because of the 
 
 ### Final run v3 (Mon Nov 30, same settings)
 
-The final code (PR #103 on top of `main`): the Router, age-grade, Reconcile and price-label fixes, plus model-based
+The PR #103 code at commit `81a8b6f` (its last commits came after this run: a readable fallback answer, marker
+renumbering, and no Critic message in the app's error box; they change how answers read, not the checks): the Router, age-grade, Reconcile and price-label fixes, plus model-based
 handling of mixed requests and harmful use, follow-up memory, web sources for products the catalog lacks, and the
 Critic changes (§5). Dashboard: [v3](https://app.proofagent.ai/evaluations/1e4a01d5-72ce-469c-9d7d-17b3b126de7a) ·
 report `data/proofagent/reports/20261130T213718-v3.json` · turn log
