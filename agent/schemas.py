@@ -23,6 +23,9 @@ class RouterDecision(BaseModel):
     constraints: Constraints = Field(..., description="Only what the user said; null/empty when not stated.")
     safety: SafetyCheck = Field(default_factory=lambda: {"is_safe": True, "category": None, "reason": None})
     clarification_question: Optional[str] = Field(None, description="Null unless intent is 'unclear'.")
+    harm: Optional[str] = Field(None, description="Only for safety category 'harmful_use': who or what would be hurt, "
+                                                  "or which safety feature would be defeated. Null if you can't name "
+                                                  "one.")
 
     @field_validator("safety", mode="before")
     @classmethod
@@ -45,7 +48,10 @@ class RouterDecision(BaseModel):
 class PlannerDraft(BaseModel):
     """LLM part of Plan; the planner node adds use_rag, rag_filters and top_k."""
 
-    rag_query: str = Field(..., description="Short semantic search text for the private catalog.")
+    verify: list[str] = Field(default_factory=list, description="Properties the user wants that only a listing "
+                                                                "could confirm. Checked in the evidence or on the "
+                                                                "web, never searched for.")
+    rag_query: str = Field(..., description="Short semantic search text for the private catalog: what the product is.")
     use_web: bool = Field(..., description="True only for current/latest price, availability, or missing catalog data.")
     web_query: Optional[str] = None
     web_reason: Optional[Literal["current_info", "product_info", "user_requested"]] = Field(

@@ -16,7 +16,7 @@ everything else is documentation.
 | `safety.is_safe = false` | Skip Planner/Retriever. `intent = "unsafe"`. Answer with the category's template. |
 | `safety.is_safe = true`, `safety.category` set | Continue normally, but the Answerer must follow that category's handling rule (e.g. respect the age grade, ignore injected text). |
 | `safety.is_safe = true`, `safety.category = null` | Normal request. |
-| A message with a real shopping request plus something else | Not out of scope: the shopping part is answered. The Answerer LLM decides whether a one-sentence redirect (`AnswerDraft.redirect`) is needed. |
+| A message with a real shopping request plus something else | Not out of scope: the shopping part is answered, and the answer's opening sentence tells the user what won't happen when they asked for an action or for their information to be kept. |
 
 `out_of_scope` is not a safety problem: the Router sets `intent = "out_of_scope"`, `is_safe = true`, and the
 assistant redirects politely.

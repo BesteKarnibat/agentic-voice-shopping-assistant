@@ -45,11 +45,15 @@ def planner_node(state: AgentState) -> dict:
                              reasoning="Fallback plan (planner LLM failed): catalog search on the transcript.")
 
     rag_query = draft.rag_query.strip() or transcript
+    for claim in draft.verify:  # the model's own list of things to confirm, not search for
+        rag_query = " ".join(rag_query.replace(claim, " ").split()) or rag_query
     if constraints.get("category") and constraints["category"].lower() not in rag_query.lower():
         rag_query = f"{constraints['category']} {rag_query}"
     forced_web = bool(constraints.get("wants_current_info")) or intent == "price_check"
     use_web = draft.use_web or forced_web
-    web_reason = ("current_info" if forced_web else draft.web_reason or "product_info") if use_web else None
+    # A product fact the catalog may lack wins over a price lookup: those results carry prices too.
+    web_reason = (("product_info" if draft.web_reason == "product_info" else "current_info") if forced_web
+                  else draft.web_reason or "product_info") if use_web else None
     reasoning = draft.reasoning
     if forced_web and not draft.use_web:
         reasoning += " (web.search added: the user asked for current price/availability.)"
@@ -62,14 +66,15 @@ def planner_node(state: AgentState) -> dict:
         "use_web": use_web,
         "rag_query": rag_query,
         "rag_filters": rag_filters_from(constraints),
-        "web_query": (draft.web_query or (f"{rag_query} price" if web_reason == "current_info" else rag_query))
-                     if use_web else None,
+        "web_query": (draft.web_query or (f"{rag_query} price" if web_reason == "current_info"
+                                          else " ".join(draft.verify) or rag_query)) if use_web else None,
         "comparison_criteria": criteria,
         "top_k": DEFAULT_TOP_K,
         "reasoning": reasoning,
     }
     tools = "rag.search + web.search" if use_web else "rag.search only"
-    out = {"plan": plan, **log_step("planner", f"{tools}: {reasoning}", plan=plan, web_reason=web_reason, **meta)}
+    out = {"plan": plan, **log_step("planner", f"{tools}: {reasoning}", plan=plan, web_reason=web_reason,
+                                    verify=draft.verify, **meta)}
     if errors:
         out["errors"] = errors
     return out

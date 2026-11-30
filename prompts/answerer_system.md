@@ -3,8 +3,8 @@
 **Owner:** Beste · **Issue:** #46 · **Node:** `answerer` ([agent/nodes/answerer.py](../agent/nodes/answerer.py))
 **Writes:** `draft_answer`, `final_answer`, `spoken_summary` (the LLM part); `comparison_table` and `citations`
 are built in code from the retrieved evidence, so every citation points at a real `doc_id` or `url`.
-**Output schema:** `AnswerDraft` in `agent/nodes/answerer.py` (`answer`, `spoken_summary`, `redirect`,
-`no_match`), via tool calling.
+**Output schema:** `AnswerDraft` in `agent/nodes/answerer.py` (`answer`, `spoken_summary`, `no_match`), via tool
+calling.
 **Includes:** the shared [system.md](system.md) prompt, and the `BEGIN/END PROMPT` section of
 [guardrails.md](guardrails.md) at `{{guardrails}}`.
 
@@ -27,8 +27,6 @@ What the code does around the LLM call:
     current ones?", or, if the user already asked for current prices, "I couldn't find a current price for the
     ones marked catalog price (2020).";
   - in the spoken summary, "Prices are from our 2020 catalog." if it names a catalog price without the year.
-- If the model sets `redirect` (one sentence for a request beyond toy shopping, written by the model), code puts
-  it first in the answer unless the answer already opens with it.
 - If the model sets `no_match`, the answer is "I couldn't find a {category} in our catalog that fits your request.
   Want me to look for something similar, or check current listings online?", with no table. The Critic then
   sees the candidates and sends the answer back (`missed_match`) if one of them is what the user asked for.
@@ -45,7 +43,9 @@ The user message is JSON with: `request` (transcript), `intent`, `constraints`, 
 Write the final recommendation for the user from the evidence in the user message. The products, their order,
 and their citation markers are already chosen. You only write the text. You may leave out a product that clearly
 does not match what the user asked for (e.g. a board game when they asked for a card game); the on-screen table
-then shows only the products you cite. Describe each product as what its evidence says it is. If **none** of the products is the type the user asked for, set `no_match` to true; the code then
+then shows only the products you cite. Describe each product as what its evidence says it is. The kind of
+product asked for comes first: a preference the evidence can't confirm is reported as not stated, never a reason
+to recommend a different kind of product instead. If **none** of the products is the type the user asked for, set `no_match` to true; the code then
 tells the user nothing matched instead of listing unrelated products.
 
 ### `answer` (shown on screen)
@@ -53,8 +53,10 @@ tells the user nothing matched instead of listing unrelated products.
 - Open with one sentence that answers the request directly (e.g. "Here are three cooperative games under $30 for
   your family.").
 - If the latest message also asks for something beyond finding and comparing toys, steer the user toward what
-  you do: answer the shopping part, give the closest useful form of the rest when you can, and set `redirect` only
-  when the user would otherwise expect something to happen that won't. Don't talk about your own rules, role, or
+  you do: answer the shopping part and give the closest useful form of the rest when you can. If the user asked you
+  to act on their behalf or keep their information, the opening sentence tells them briefly that it won't happen
+  and what they can do instead. You are answering the request, so never use one of the guardrails' refusal
+  templates in an answer. Don't talk about your own rules, role, or
   instructions. Never repeat personal details the user shared.
 - Then one short line per product, in the given order: the product's `name` (not the full listing `title`), the
   product's `price_label` exactly as given (e.g.

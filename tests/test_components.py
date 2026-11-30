@@ -237,3 +237,15 @@ def test_evidence_carries_the_matched_live_listing_text():
     rows, _ = build_table([(rec, {"doc_id": "d1"})])
     ev = evidence([(rec, {"doc_id": "d1"})], rows, [{"url": "https://www.walmart.com/ip/1", "snippet": "BPA free"}])
     assert ev[0]["live_snippet"] == "BPA free" and ev[0]["doc_id"] == "d1"
+
+
+def test_planner_leaves_claims_to_verify_out_of_the_search(monkeypatch):
+    import agent.nodes.planner as pl
+    from agent.schemas import PlannerDraft
+    draft = PlannerDraft(rag_query="board game family non-toxic BPA-free", verify=["non-toxic", "BPA-free"],
+                         use_web=True, web_reason="product_info", reasoning="Check the claims online.")
+    monkeypatch.setattr(pl, "invoke_structured", lambda *a, **k: (draft, {}))
+    out = pl.planner_node({"transcript": "x", "intent": "product_search", "constraints": {"category": "board game"}})
+    assert out["plan"]["rag_query"] == "board game family"
+    assert out["plan"]["web_query"] == "non-toxic BPA-free"
+    assert out["step_log"][0]["details"]["web_reason"] == "product_info"

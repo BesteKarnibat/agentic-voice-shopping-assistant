@@ -74,9 +74,9 @@ async def retriever_node(state: AgentState) -> dict:
     if plan.get("use_web"):
         if rag_results:
             # Current price/stock → '<product> price'; a product fact the catalog may lack → '<product> <fact>'.
-            c = state.get("constraints") or {}
-            wants_price = bool(c.get("wants_current_info")) or state.get("intent") == "price_check"
-            about = "price" if wants_price or not plan.get("web_query") else plan["web_query"]
+            reason = next(((e.get("details") or {}).get("web_reason") for e in reversed(state.get("step_log") or [])
+                           if e.get("node") == "planner"), None)
+            about = plan["web_query"] if reason == "product_info" and plan.get("web_query") else "price"
             web_queries = [_lookup_query(p, about) for p in rag_results[: cfg.WEB_LOOKUPS_PER_RUN]]
         else:
             web_queries = [plan.get("web_query") or plan.get("rag_query", "")]

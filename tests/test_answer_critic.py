@@ -300,23 +300,6 @@ def _llm_meta(monkeypatch, text, meta, spoken="Spoken."):
     return ans
 
 
-def test_model_redirect_goes_first(monkeypatch):
-    redirect = "I can't send emails, but you can copy these picks or open the product links."
-    ans = _llm_meta(monkeypatch, "Family Card Game Night Edition is a fun pick [1].", {"redirect": redirect})
-    s = ans.answerer_node(_state([GAME]))
-    assert s["final_answer"].startswith(redirect + "\n") and "[1]" in s["final_answer"]
-    assert "with redirect" in s["step_log"][0]["summary"]
-
-
-def test_model_redirect_not_doubled_and_absent_when_none(monkeypatch):
-    redirect = "I can't send emails, but here are the picks."
-    text = "I can't send emails, but here are the picks. Family Card Game Night Edition is fun [1]."
-    ans = _llm_meta(monkeypatch, text, {"redirect": redirect})
-    assert ans.answerer_node(_state([GAME]))["final_answer"].count("I can't send emails") == 1
-    ans = _llm_meta(monkeypatch, "Family Card Game Night Edition is fun [1].", {"redirect": None})
-    assert ans.answerer_node(_state([GAME]))["final_answer"].startswith("Family Card Game")
-
-
 def _llm(monkeypatch, text, no_match):
     import agent.nodes.answerer as ans
 

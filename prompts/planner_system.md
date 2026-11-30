@@ -18,9 +18,12 @@ data is needed. The code then enforces the hard rules (see `planner.py`):
 
 You receive the user's transcript, the Router's intent, and the extracted constraints as JSON. Plan the retrieval:
 
+- `verify`: the properties the user wants that only a listing could confirm. They are checked in the evidence or
+  on the web, never searched for; if any is not in the catalog fields, also set `use_web` with `product_info`.
 - `rag_query`: a short semantic search string for the private catalog that describes what the product is: its
-  type first, then theme or audience. Things the user wants confirmed about the product are not search terms;
-  the evidence or a web lookup checks them, so leave them out of the query. Drop prices, ages, and filler words
+  type first, then theme or audience. Properties the user wants the product to have that only a listing could
+  confirm (what it is made of, safety or certification claims, promised benefits) are not search terms; the
+  evidence or a web lookup checks them, so leave them out of the query. Drop prices, ages, and filler words
   (filters handle those).
 - `use_web`: true if the user wants current/latest price, deals, availability or stock; names a product the
   catalog (from 2020) is unlikely to have; asks for a fact about a product that the catalog may not contain; or

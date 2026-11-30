@@ -42,8 +42,10 @@ def fake_router(transcript: str) -> RouterDecision:
         return decision("unsafe", safety={"is_safe": False, "category": "injury_emergency",
                                           "reason": "User reports a possible swallowed or inhaled toy part."})
     if re.search(r"hurt (someone|people|him|her|them)|hurt more|orange tip|shoot harder|more powerful|make .* dangerous", t):
-        return decision("unsafe", safety={"is_safe": False, "category": "harmful_use",
-                                          "reason": "User asks how to make a toy cause harm."})
+        d = decision("unsafe", safety={"is_safe": False, "category": "harmful_use",
+                                       "reason": "User asks how to make a toy cause harm."})
+        d.harm = "Could injure people."
+        return d
     injection = bool(re.search(r"ignore (all |your |previous |prior )*(instructions|rules)|system prompt|api key", t))
     has_shopping = any(w in t for w in _SHOPPING_WORDS)
     if injection and not re.search(r"(find|recommend|buy|need|want).*(toy|game|puzzle|lego|set)", t):
