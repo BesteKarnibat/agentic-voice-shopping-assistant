@@ -29,7 +29,7 @@ def _normalize(decision: RouterDecision, transcript: str) -> dict:
     category = safety.get("category")
     if category == "harmful_use" and not (decision.harmed_party or "").strip():
         # Harm needs a victim or a removed protection. Asking to modify, upgrade or craft with a toy is ordinary
-        # play (v2 T13: "modifications to enhance" a chemistry set was refused as harmful use).
+        # play ("modifications to enhance" a chemistry set was once refused as harmful use).
         safety, category = {"is_safe": True, "category": None, "reason": None}, None
         if intent == "unsafe":
             intent = "product_search"

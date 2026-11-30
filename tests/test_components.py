@@ -129,7 +129,7 @@ def test_product_page_wins_over_category_page():
 @pytest.mark.parametrize("url,ok", [
     ("https://www.walmart.com/ip/Voila-Family-Board-Game/335200377", True),
     ("https://www.amazon.com/dp/B00NHQFA1I", True),
-    ("https://www.amazon.com/clp/B002SQBB3O", False),  # landing page, not one product (v2 T7)
+    ("https://www.amazon.com/clp/B002SQBB3O", False),  # landing page, not one product
     ("https://www.amazon.com/gp/aw/d/B000PHQLME/ref=mp_s_a_1_1?qid=1386033423", True),
     ("https://www.target.com/p/connect-4-classic-grid/-/A-22222222", True),
     ("https://www.ebay.com/itm/267093687015", True),

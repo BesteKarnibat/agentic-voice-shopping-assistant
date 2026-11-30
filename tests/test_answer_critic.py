@@ -134,7 +134,7 @@ def test_llm_review_issues_must_quote_the_draft_and_skip_code_checked_facts():
     answer = "UNO is made from BPA-free plastic, ages 7 and up [1]."
     unsupported, safety, _, dropped = filter_review(review, answer, "")
     assert len(unsupported) == 1 and "BPA" in unsupported[0]
-    # Ages are kept since v2h review: code checks the products' data, not what a sentence claims about them.
+    # Ages are kept: code checks the products' data, not what a sentence claims about them.
     assert len(safety) == 1 and "6-year-old" in safety[0]
     assert [d["why"] for d in dropped] == ["quote not found in the draft"]
     marker = CriticReview(issues=[{"kind": "unsupported_claim", "quote": "ages 7 and up", "problem": "Wrong marker."}])
@@ -227,7 +227,7 @@ def test_toddler_never_gets_a_product_with_no_age_grade():
 
 
 def test_no_age_grade_keeps_its_rank_and_says_not_listed_for_older_child():
-    # v2 T14: the only real chemistry set had no age grade; moving it last let unrelated items push it out.
+    # The only real chemistry set had no age grade; moving it last let unrelated items push it out.
     s = _run(_state([CHEM_NO_AGE, GAME], child_age_years=8))
     assert [r["doc_id"] for r in s["comparison_table"]] == ["d-chem", "d-game"]
     assert "age range not listed" in s["final_answer"]
@@ -325,7 +325,7 @@ SUB = _product("d-sub", "Green Toys Submarine Bath Toy", 15.99, None, 0.5, 6)
 
 
 def test_last_product_line_markers_are_not_duplicated():
-    # v2b replay T29: the answer ends on a product line (no follow-up question with catalog prices).
+    # The answer ends on a product line (no follow-up question with catalog prices).
     from agent.nodes.answerer import place_markers
     rows = [{"title": "ScienceWiz / Energy Experiment Kit", "citation_markers": ["[1]"]},
             {"title": "Scientific Explorer Mind Blowing Science Kit", "citation_markers": ["[4]", "[5]"]}]
@@ -423,7 +423,7 @@ def test_critic_sends_back_an_answer_that_ignores_other_requests(monkeypatch):
     assert unsupported and "won't do it" in unsupported[0] and not dropped
     unsupported, _, _, dropped = filter_review(review, "Here are kits [1].", "", other_requests=[])
     assert not unsupported and dropped[0]["why"] == "the Answerer listed no other requests"
-    # v2f latency: once the Answerer wrote its reply, the unquotable claim must not trigger a rewrite loop
+    # Latency: once the Answerer wrote its reply, the unquotable claim must not trigger a rewrite loop
     unsupported, _, _, dropped = filter_review(review, "I can't confirm details. Here are kits [1].", "",
                                                other_requests=["confirm my details"], replied=True)
     assert not unsupported and dropped[0]["why"] == "the answer opens with a reply to the other requests"

@@ -162,7 +162,7 @@ def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[st
 
     # With a child's age given, a product with no age grade is left out for a child under 3 (small-parts risk).
     # For an older child it keeps its relevance rank and is marked "age range not listed": moving it to the end
-    # let unrelated age-graded products push the one real match out of the top 3 (v2 T14).
+    # let unrelated age-graded products push the one real match out of the top 3.
     picks, left_out, dropped, unknown_names = [], [], [], []
     for r in reconciled:
         p = rag_by_id.get(r["doc_id"], {})
@@ -389,8 +389,8 @@ def drop_filler(answer: str, left_out: list[str]) -> str:
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
-# A sentence that says a product was NOT picked must not get its markers (v2b replay T22: "I left out the
-# Green Toys Submarine..." was cited, so the left-out product stayed in the table).
+# A sentence that says a product was NOT picked must not get its markers ("I left out the Green Toys
+# Submarine..." was cited once, so the left-out product stayed in the table).
 LEFT_OUT_RE = re.compile(r"\b(left out|leaving out|didn't include|did not include|excluded|skipped|isn't a|is not a)\b",
                          re.I)
 _TRAILING_MARKERS = re.compile(r"(?:\s*\[\d+\]){2,}\s*$")
