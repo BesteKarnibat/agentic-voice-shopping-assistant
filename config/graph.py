@@ -65,10 +65,11 @@ NON_PRODUCT_URL_PATTERNS: tuple[str, ...] = (
     r"/browse/", r"/search\b", r"[/?&](s|k|q)[=?/]", r"^/s$", r"/c/", r"^/b[/?]", r"/stores?/",
     r"/category/", r"/categories/", r"/collections?/(?!.*/products/)", r"/brand/", r"/shop/", r"/deals?\b",
     r"/reviews?/", r"/wirecutter/", r"/blog/",
+    r"/clp/",  # Amazon landing pages: in v2 one showed a different (adult) card game under the catalog title
 )
 PRODUCT_URL_PATTERNS: tuple[str, ...] = (
     r"/ip/",                                   # walmart
-    r"/dp/[A-Z0-9]{10}", r"/gp/(aw/d|product)/[A-Z0-9]{10}", r"/clp/[A-Z0-9]{10}",  # amazon
+    r"/dp/[A-Z0-9]{10}", r"/gp/(aw/d|product)/[A-Z0-9]{10}",  # amazon
     r"/p/.+/A-\d+", r"/itm/\d+",               # target, ebay
     r"/w/[^/]+/\d+",                           # barnes & noble
     r"/products?/", r"/prd-\d+", r"/pd/",      # kohls, shopify stores, others
