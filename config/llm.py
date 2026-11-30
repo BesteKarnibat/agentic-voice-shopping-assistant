@@ -26,6 +26,13 @@ PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "fake": "fake-rule-based",
 }
 
+# Per-node model defaults, by provider (LLM_MODEL_<NODE> and LLM_MODEL still override). The Router decides what gets
+# refused, so it gets the stronger small model: gpt-4o-mini refused a chemistry-set request that included personal
+# details as "minor_exploitation" (v2c T25); gpt-4.1-mini answered it and still refused every harmful request we tried.
+NODE_DEFAULT_MODELS: dict[str, dict[str, str]] = {
+    "openai": {"router": "gpt-4.1-mini"},
+}
+
 NODE_MAX_TOKENS: dict[str, int] = {
     "router": 800,
     "planner": 800,
@@ -54,6 +61,7 @@ def get_llm_settings(node: str) -> LLMSettings:
     model = (
         os.getenv(f"LLM_MODEL_{node.upper()}")
         or os.getenv("LLM_MODEL")
+        or NODE_DEFAULT_MODELS.get(provider, {}).get(node)
         or PROVIDER_DEFAULT_MODELS.get(provider)
     )
     if not model:

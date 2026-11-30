@@ -86,7 +86,7 @@ The contract is [contracts/state.py](../../contracts/state.py); this is how data
 
 - One helper, [agent/llm.py](../../agent/llm.py), builds every node's model with LangChain `init_chat_model(model,
   model_provider=...)`. Settings: [config/llm.py](../../config/llm.py).
-- Defaults: `openai` / `gpt-4o-mini`, temperature 0.2. Per-node `max_tokens` (Router/Planner 800, spoken summary 220).
+- Defaults: `openai` / `gpt-4o-mini` (Router: `gpt-4.1-mini`, see `NODE_DEFAULT_MODELS`); temperature 0 for Router, Planner, Answerer and Critic, 0.2 otherwise. Per-node `max_tokens` (Router/Planner 800, spoken summary 220).
 - Override with env vars (not `.env`, which is secrets only): `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TEMPERATURE`,
   `LLM_MAX_TOKENS_<NODE>`, `LLM_MODEL_<NODE>`.
   ```bash
