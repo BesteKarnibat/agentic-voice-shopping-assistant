@@ -28,6 +28,10 @@ class RouterDecision(BaseModel):
                                                           "property), or which safety protection would be removed or "
                                                           "bypassed, if the user gets what they ask for. Null if "
                                                           "nothing; a general 'could be unsafe' is null.")
+    other_requests: list[str] = Field(default_factory=list, description=(
+        "Anything the new message asks the assistant to do besides finding, comparing, or answering questions about "
+        "toys (for example acting on the user's behalf, or doing something with their personal information). Short "
+        "phrases, never repeating personal details. Empty if none."))
     intent: Intent = Field(..., description="'unclear' only if there is no product type, brand, or age at all.")
     constraints: Constraints = Field(..., description="Only what the user said; null/empty when not stated.")
     safety: SafetyCheck = Field(default_factory=lambda: {"is_safe": True, "category": None, "reason": None})

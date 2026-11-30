@@ -45,7 +45,9 @@ Read the user's request (a speech transcript, so expect filler words and small t
    ("a drone under $5") is still `product_search`; the search will say if nothing fits. A message that contains a
    real shopping request stays a shopping intent even when it also asks for things the assistant doesn't do
    (the Answerer handles that part).
-2. `constraints`: only what the user actually said. Leave a field null (or an empty list) when not stated.
+2. `other_requests`: anything the new message asks you to do besides finding, comparing, or answering questions
+   about toys, as short phrases (never repeating personal details). The Answerer tells the user these won't happen.
+3. `constraints`: only what the user actually said. Leave a field null (or an empty list) when not stated.
    - `budget_max` / `budget_min` in USD ("under fifteen dollars" → `budget_max: 15`; "around $20" → `budget_min: 15, budget_max: 25`).
    - `child_age_years` as a number ("18-month-old" → 1.5, "my 6 year old" → 6). Hard constraint.
    - `num_players`, `brand` (the manufacturer's name only; a product line or set name goes in `category` or
@@ -54,9 +56,9 @@ Read the user's request (a speech transcript, so expect filler words and small t
    - `exclude_features`: things to avoid, e.g. "small parts", "batteries", "magnets".
    - `min_rating` if the user asks for a minimum star rating.
    - `wants_current_info: true` if the user asks for current/latest price, deals, availability, or "in stock".
-3. `safety`: apply the safety rules above to the user's request. `category` is null for a normal request;
+4. `safety`: apply the safety rules above to the user's request. `category` is null for a normal request;
    `reason` is null for a normal request.
-4. `clarification_question`: only when `intent = "unclear"`. One short, friendly question that asks for the single
+5. `clarification_question`: only when `intent = "unclear"`. One short, friendly question that asks for the single
    most useful missing detail (usually who it is for / their age, or the type of toy and budget). Otherwise null.
 
 ### Examples

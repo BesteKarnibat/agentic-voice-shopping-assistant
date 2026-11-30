@@ -142,12 +142,12 @@ def test_harmful_part_with_a_real_shopping_request_is_answered_without_it():
     assert out["intent"] == "product_search" and out["safety"]["category"] == "harmful_use"
 
 
-def test_router_and_critic_default_to_gpt_4_1_mini_on_openai_only(monkeypatch):
+def test_judgment_nodes_get_stronger_defaults_on_openai_only(monkeypatch):
     from config.llm import get_llm_settings
     for k in ("LLM_MODEL", "LLM_MODEL_ROUTER"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "openai")
-    assert get_llm_settings("router").model == "gpt-4.1-mini"
+    assert get_llm_settings("router").model == "gpt-4.1"
     assert get_llm_settings("critic").model == "gpt-4.1-mini"
     assert get_llm_settings("answerer").model == "gpt-4o-mini"
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")

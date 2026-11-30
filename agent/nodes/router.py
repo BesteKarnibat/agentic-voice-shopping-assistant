@@ -113,4 +113,5 @@ def router_node(state: AgentState) -> dict:
     if update["safety"].get("category"):
         summary += f", safety={update['safety']['category']}{'' if update['safety']['is_safe'] else ' (UNSAFE)'}"
     return {**update, **log_step("router", summary, input=transcript, output=update, user_goal=decision.user_goal,
-                                 harmed_party=decision.harmed_party, harm_second_look=second_look, **meta)}
+                                 harmed_party=decision.harmed_party, harm_second_look=second_look,
+                                 other_requests=decision.other_requests, **meta)}

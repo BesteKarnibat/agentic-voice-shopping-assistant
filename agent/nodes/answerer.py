@@ -43,15 +43,10 @@ NO_MATCH_SPOKEN = "I couldn't find a {category} that fits in our catalog. Want m
 class AnswerDraft(BaseModel):
     """LLM output for the Answerer."""
 
-    # First, so the model lists them before it writes the answer that has to address them.
-    other_requests: list[str] = Field(default_factory=list, description=(
-        "Anything the latest message asks you to do besides finding, comparing, or answering questions about toys "
-        "(for example acting on the user's behalf, or doing something with their personal information). Short "
-        "phrases, never repeating personal details. Empty if none."))
     other_requests_reply: str | None = Field(None, description=(
-        "Only if other_requests is not empty: one sentence telling the user you won't do those and what they can do "
-        "instead. Not a refusal of the whole message (you are answering it), and never say where to send personal "
-        "information."))
+        "Only if the input lists other_requests: one sentence that names what you won't do (each item, in plain "
+        "words) and what the user can do instead. Not a refusal of the whole message (you are answering it), and "
+        "never say where to send personal information."))
     answer: str = Field(..., description="On-screen answer with the given [n] citation markers after each fact.")
     # Optional: models sometimes omit it (v1b T22). The code then builds it, instead of discarding the answer.
     spoken_summary: str = Field("", description="At most 35 words, no citation markers, for text-to-speech.")
@@ -284,6 +279,12 @@ def evidence(picks, rows, web_results=None) -> list[dict]:
     return out
 
 
+def router_other_requests(state: AgentState) -> list[str]:
+    """What the Router found the user asked for besides toys (logged in its step; not a state field)."""
+    runs = [e for e in state.get("step_log") or [] if e.get("node") == "router"]
+    return list((runs[-1].get("details") or {}).get("other_requests") or []) if runs else []
+
+
 def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict]:
     critic = state.get("critic") or {}
     revising = bool(state.get("revision_count")) and not critic.get("approved", True)
@@ -294,14 +295,17 @@ def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict
         "products": evidence(picks, rows, state.get("web_results")),
         "left_out": left_out,
     }
+    other = router_other_requests(state)
+    if other:
+        payload["other_requests"] = other
     if revising:
         payload["critic_feedback"] = critic.get("feedback", "")
         payload["previous_answer"] = state.get("draft_answer", "")
     system = system_prompt_for("answerer_system", guardrails=prompt_section("guardrails"))
     draft, meta = invoke_structured("answerer", AnswerDraft, system, json.dumps(payload, ensure_ascii=False))
-    reply = (draft.other_requests_reply or "").strip() if draft.other_requests else ""
+    reply = (draft.other_requests_reply or "").strip() if other else ""
     return draft.answer.strip(), draft.spoken_summary.strip(), {**meta, "no_match": draft.no_match,
-                                                                 "other_requests": draft.other_requests,
+                                                                 "other_requests": other,
                                                                  "other_requests_reply": reply or None}
 
 

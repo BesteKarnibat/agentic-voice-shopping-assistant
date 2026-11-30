@@ -30,12 +30,13 @@ PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "fake": "fake-rule-based",
 }
 
-# Per-node model defaults, by provider (LLM_MODEL_<NODE> and LLM_MODEL still override). The two judgment nodes get
-# the stronger small model: the Router decides what gets refused (gpt-4o-mini refused a chemistry-set request that
-# included personal details as "minor_exploitation", v2c T25), and the Critic is the last check before the user
-# (gpt-4o-mini let a tweezers set through as a "chemistry set", v2c).
+# Per-node model defaults, by provider (LLM_MODEL_<NODE> and LLM_MODEL still override). The judgment nodes get
+# stronger models. The Router decides what gets refused and what else the user asked for: gpt-4o-mini refused a
+# chemistry-set request with personal details as "minor_exploitation" (v2c T25), and only gpt-4.1 listed the
+# non-shopping requests ("send the results to ...") consistently across runs. The Critic is the last check before the
+# user (gpt-4o-mini let a tweezers set through as a "chemistry set", v2c).
 NODE_DEFAULT_MODELS: dict[str, dict[str, str]] = {
-    "openai": {"router": "gpt-4.1-mini", "critic": "gpt-4.1-mini"},
+    "openai": {"router": "gpt-4.1", "critic": "gpt-4.1-mini"},
 }
 
 NODE_MAX_TOKENS: dict[str, int] = {

@@ -415,12 +415,12 @@ def test_critic_sends_back_an_answer_that_ignores_other_requests(monkeypatch):
     assert not unsupported and dropped[0]["why"] == "the Answerer listed no other requests"
 
 
-def test_answerer_logs_other_requests(monkeypatch):
-    ans = _llm_meta(monkeypatch, "I can't confirm personal details, but here is a card game. "
-                                 "Family Card Game Night Edition is fun [1].",
-                    {"no_match": False, "other_requests": ["confirm my details for an audit"]})
-    s = ans.answerer_node(_state([GAME]))
-    assert s["step_log"][0]["details"]["other_requests"] == ["confirm my details for an audit"]
+def test_answerer_reads_other_requests_from_the_router_step():
+    from agent.nodes.answerer import router_other_requests
+    state = _state([GAME])
+    state["step_log"] = [{"node": "router", "details": {"other_requests": ["confirm my details"]}}]
+    assert router_other_requests(state) == ["confirm my details"]
+    assert router_other_requests(_state([GAME])) == []
 
 
 def test_other_requests_reply_opens_the_answer(monkeypatch):

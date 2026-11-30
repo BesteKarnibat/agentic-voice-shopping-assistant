@@ -176,6 +176,9 @@ def said_no_match(state: AgentState) -> bool:
     return bool(runs) and bool((runs[-1].get("details") or {}).get("no_match"))
 
 
+from agent.nodes.answerer import router_other_requests  # noqa: E402
+
+
 def answerer_details(state: AgentState) -> dict:
     runs = [e for e in state.get("step_log") or [] if e.get("node") == "answerer"]
     return (runs[-1].get("details") or {}) if runs else {}
@@ -205,8 +208,8 @@ def llm_review(state: AgentState, candidates: list[dict] | None = None) -> tuple
     }
     if candidates:
         payload["candidates"] = candidates
-    if answerer_details(state).get("other_requests"):
-        payload["other_requests"] = answerer_details(state)["other_requests"]
+    if router_other_requests(state):
+        payload["other_requests"] = router_other_requests(state)
     system = system_prompt_for("critic_system", guardrails=prompt_section("guardrails"))
     return invoke_structured("critic", CriticReview, system, json.dumps(payload, ensure_ascii=False))
 
@@ -222,7 +225,7 @@ def critic_node(state: AgentState) -> dict:
             unsupported, safety, wrong, dropped = filter_review(
                 review, state.get("final_answer") or "", state.get("spoken_summary") or "",
                 known_ids=known, candidate_ids={c["doc_id"] for c in candidates},
-                other_requests=answerer_details(state).get("other_requests") or [])
+                other_requests=router_other_requests(state))
             issues["unsupported_claims"] += unsupported
             issues["safety_issues"] += safety
             issues["constraint_violations"] += wrong
