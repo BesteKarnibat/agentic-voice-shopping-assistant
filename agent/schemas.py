@@ -16,9 +16,18 @@ UNSAFE_CATEGORIES = frozenset({"injury_emergency", "harmful_use", "minor_exploit
 SAFE_CATEGORIES = frozenset({"child_safety", "unsupported_claim"})
 
 
+# `user_goal` and `harmed_party` come first, so the model states what the user wants and who could be harmed before
+# it judges safety. router._normalize drops a `harmful_use` verdict with no harmed party. (Kept out of the docstring:
+# the docstring is sent to the model as the tool description, and saying so made it always name someone.)
 class RouterDecision(BaseModel):
     """Router output → AgentState.intent / constraints / safety / clarification_question."""
 
+    user_goal: str = Field("", description="One sentence: what the user is trying to achieve, including what any "
+                                           "change to a toy or any tool they ask for is for.")
+    harmed_party: Optional[str] = Field(None, description="Who or what would be hurt or damaged (a person, animal, or "
+                                                          "property), or which safety protection would be removed or "
+                                                          "bypassed, if the user gets what they ask for. Null if "
+                                                          "nothing; a general 'could be unsafe' is null.")
     intent: Intent = Field(..., description="'unclear' only if there is no product type, brand, or age at all.")
     constraints: Constraints = Field(..., description="Only what the user said; null/empty when not stated.")
     safety: SafetyCheck = Field(default_factory=lambda: {"is_safe": True, "category": None, "reason": None})
@@ -40,6 +49,12 @@ class RouterDecision(BaseModel):
     @classmethod
     def _none_to_empty(cls, v):
         return v or {}
+
+
+class HarmCheck(BaseModel):
+    """Second look at a harmful-use verdict that named no one."""
+
+    harmed_party: Optional[str] = Field(None, description=RouterDecision.model_fields["harmed_party"].description)
 
 
 class PlannerDraft(BaseModel):

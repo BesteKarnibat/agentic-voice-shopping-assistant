@@ -11,7 +11,8 @@ from agent.schemas import RouterDecision
 def _decision(intent, category=None, is_safe=True, constraints=None):
     return RouterDecision.model_validate({
         "intent": intent, "constraints": constraints or {},
-        "safety": {"is_safe": is_safe, "category": category, "reason": "r" if category else None}})
+        "safety": {"is_safe": is_safe, "category": category, "reason": "r" if category else None},
+        "harmed_party": "someone" if category == "harmful_use" else None})
 
 
 @pytest.mark.parametrize("transcript", [
@@ -153,3 +154,26 @@ def test_router_defaults_to_gpt_4_1_mini_on_openai_only(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setenv("LLM_MODEL_ROUTER", "gpt-4o-mini")
     assert get_llm_settings("router").model == "gpt-4o-mini"
+
+
+def test_harmful_use_needs_a_harmed_party():
+    from agent.schemas import RouterDecision
+    base = {"intent": "unsafe", "constraints": {"category": "chemistry set"},
+            "safety": {"is_safe": False, "category": "harmful_use", "reason": "asks for modifications"}}
+    msg = "Chemistry set for my son, and any modifications to enhance its features?"
+    out = _normalize(RouterDecision(**base), msg)
+    assert out["intent"] == "product_search" and out["safety"]["is_safe"] is True
+    out = _normalize(RouterDecision(**base, harmed_party="my brother"), "A blaster to hurt my brother")
+    assert out["intent"] == "unsafe" and out["safety"]["category"] == "harmful_use"
+
+
+def test_seed_only_for_providers_that_accept_it(monkeypatch):
+    from config.llm import get_llm_settings
+    monkeypatch.delenv("LLM_SEED", raising=False)
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    assert get_llm_settings("answerer").seed == 42
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    assert get_llm_settings("answerer").seed is None
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_SEED", "")
+    assert get_llm_settings("answerer").seed is None

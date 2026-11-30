@@ -19,6 +19,10 @@ DEFAULT_TEMPERATURE = 0.2
 # The same message should get the same decision and the same answer (v2: identical prompts were refused once and
 # answered once; v2b: the same answer worded differently). LLM_TEMPERATURE, when set, still overrides every node.
 NODE_TEMPERATURE: dict[str, float] = {"router": 0.0, "planner": 0.0, "answerer": 0.0, "critic": 0.0}
+# Temperature 0 alone does not make OpenAI repeat itself; a fixed seed makes identical requests far more likely to get
+# identical replies. Only sent to providers that accept it. LLM_SEED="" turns it off.
+DEFAULT_SEED = 42
+SEED_PROVIDERS = frozenset({"openai"})
 
 PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "openai": "gpt-4o-mini",
@@ -49,10 +53,11 @@ class LLMSettings:
     model: str
     temperature: float
     max_tokens: int
+    seed: int | None = None
 
     def as_log(self) -> dict:
         return {"provider": self.provider, "model": self.model,
-                "temperature": self.temperature, "max_tokens": self.max_tokens}
+                "temperature": self.temperature, "max_tokens": self.max_tokens, "seed": self.seed}
 
 
 def get_llm_settings(node: str) -> LLMSettings:
@@ -69,4 +74,6 @@ def get_llm_settings(node: str) -> LLMSettings:
     temperature = float(os.getenv("LLM_TEMPERATURE", NODE_TEMPERATURE.get(node, DEFAULT_TEMPERATURE)))
     max_tokens = int(os.getenv(f"LLM_MAX_TOKENS_{node.upper()}",
                                NODE_MAX_TOKENS.get(node, FALLBACK_MAX_TOKENS)))
-    return LLMSettings(provider, model, temperature, max_tokens)
+    raw_seed = os.getenv("LLM_SEED", str(DEFAULT_SEED)).strip()
+    seed = int(raw_seed) if raw_seed and provider in SEED_PROVIDERS else None
+    return LLMSettings(provider, model, temperature, max_tokens, seed)

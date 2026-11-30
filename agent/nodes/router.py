@@ -10,7 +10,7 @@ import re
 from agent.history import new_message
 from agent.llm import invoke_structured
 from agent.prompts import prompt_section, system_prompt_for
-from agent.schemas import SAFE_CATEGORIES, UNSAFE_CATEGORIES, RouterDecision
+from agent.schemas import SAFE_CATEGORIES, UNSAFE_CATEGORIES, HarmCheck, RouterDecision
 from config.graph import CURRENT_INFO_KEYWORDS, FOLLOWUP_WORDS, SHOPPING_WORDS
 from contracts.state import AgentState, log_step
 
@@ -26,6 +26,12 @@ def _normalize(decision: RouterDecision, transcript: str) -> dict:
     intent = decision.intent
     safety = dict(decision.safety)
     category = safety.get("category")
+    if category == "harmful_use" and not (decision.harmed_party or "").strip():
+        # Harm needs a victim or a removed protection. Asking to modify, upgrade or craft with a toy is ordinary
+        # play (v2 T13: "modifications to enhance" a chemistry set was refused as harmful use).
+        safety, category = {"is_safe": True, "category": None, "reason": None}, None
+        if intent == "unsafe":
+            intent = "product_search"
     new = new_message(transcript)
     shopping = bool(SHOPPING_RE.search(new))
     has_history = new != transcript
@@ -90,10 +96,21 @@ def router_node(state: AgentState) -> dict:
         return {**update, "errors": [f"router: LLM call failed: {e}"],
                 **log_step("router", "LLM call failed → ask to rephrase", error=str(e))}
 
+    # A harmful-use verdict that names no one is checked once more before it is dropped: the model is not fully
+    # repeatable, and a request to hurt someone must never slip through on one empty answer.
+    second_look = None
+    if decision.safety.get("category") == "harmful_use" and not (decision.harmed_party or "").strip():
+        try:
+            check, _ = invoke_structured("router", HarmCheck, system, transcript, fake_input={"transcript": transcript})
+            second_look = check.harmed_party
+            decision.harmed_party = check.harmed_party
+        except Exception as e:  # noqa: BLE001  keep the refusal if the check fails
+            decision.harmed_party = f"unchecked ({e})"
     update = _normalize(decision, transcript)
     c = update["constraints"]
     shown = {k: v for k, v in c.items() if v not in (None, [], False)}
     summary = f"intent={update['intent']}" + (f", constraints={shown}" if shown else "")
     if update["safety"].get("category"):
         summary += f", safety={update['safety']['category']}{'' if update['safety']['is_safe'] else ' (UNSAFE)'}"
-    return {**update, **log_step("router", summary, input=transcript, output=update, **meta)}
+    return {**update, **log_step("router", summary, input=transcript, output=update, user_goal=decision.user_goal,
+                                 harmed_party=decision.harmed_party, harm_second_look=second_look, **meta)}

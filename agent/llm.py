@@ -25,11 +25,13 @@ STRUCTURED_RETRIES = 1
 def _build(settings: LLMSettings):
     from langchain.chat_models import init_chat_model
 
+    extra = {"seed": settings.seed} if settings.seed is not None else {}
     return init_chat_model(
         settings.model,
         model_provider=settings.provider,
         temperature=settings.temperature,
         max_tokens=settings.max_tokens,
+        **extra,
     )
 
 
