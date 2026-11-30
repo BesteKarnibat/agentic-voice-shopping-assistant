@@ -13,12 +13,13 @@ What the code does around the LLM call:
 - Chooses the products before the call: drops anything over budget, above the child's age, with an excluded
   feature, with a small-parts warning or no age grade for a child under 3, below the requested rating, or flagged
   by the Critic. For an older child, a product with no age grade keeps its relevance rank and is marked "age range
-  not listed".
-  At most 3 products are passed in, with their citation markers already assigned.
-- After the call: puts each product's citation markers after the first sentence that names it if the model left
-  them out or collected them at the end, builds the spoken summary from the template if the model left it out,
+  not listed". Products whose title or features name the requested type ("board" for "board game") come
+  first, then the rest in relevance order. At most 3 products are passed in, with their citation markers already
+  assigned.
+- After the call: puts each product's citation markers after the first sentence that names it (never a sentence
+  saying it was left out) if the model left them out or collected them at the end, builds the spoken summary from the template if the model left it out,
   keeps only the table rows and citations the answer actually cites (so the table matches the
-  text), removes citation markers from the spoken summary, and caps it at 40 words. Then it appends, in order:
+  text), removes citation markers from the spoken summary, and caps it at 40 words, cutting at a sentence end. Then it appends, in order:
   - "Some of these listings don't state an age range." when a child's age is given and a shown product has no
     age grade (unless the answer already says so);
   - "Check the age grade and warnings on the package." when the child is under 3, a listing has warnings, or a

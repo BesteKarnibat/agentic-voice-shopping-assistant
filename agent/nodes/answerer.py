@@ -70,8 +70,18 @@ def age_range(p: dict) -> str | None:
 
 
 def limit_words(text: str, n: int) -> str:
+    """At most n words, cut at a sentence end when at least one whole sentence fits (spoken text stays natural)."""
     words = text.split()
-    return text if len(words) <= n else " ".join(words[:n]).rstrip(",.;:") + "."
+    if len(words) <= n:
+        return text
+    kept, count = [], 0
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        size = len(sentence.split())
+        if count + size > n:
+            break
+        kept.append(sentence)
+        count += size
+    return " ".join(kept) if kept else " ".join(words[:n]).rstrip(",.;:") + "."
 
 
 def price_label(row: ComparisonRow) -> str:
@@ -118,6 +128,16 @@ def flagged_doc_ids(critic: dict, known_ids) -> set[str]:
 
 # ---------------------------------------------------------------- product choice
 
+def category_words(category: str | None) -> list[str]:
+    """Words that tell product types apart: "chemistry set" -> ["chemistry"], "board game" -> ["board"]."""
+    return [w for w in re.findall(r"[a-z]+", (category or "").lower()) if w not in GENERIC_WORDS and len(w) > 2]
+
+
+def names_category(r: dict, p: dict, words: list[str]) -> bool:
+    text = f"{r.get('title') or ''} {p.get('features_snippet') or ''}".lower()
+    return any(re.search(rf"\b{re.escape(w.rstrip('s'))}", text) for w in words)
+
+
 def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[str], list[str]]:
     """(picks as (reconciled, rag product), user-facing reasons for left-out products, doc_ids dropped on critic's request)."""
     c = state.get("constraints") or {}
@@ -159,8 +179,11 @@ def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[st
         left_out.append(f"{unknown_names[0]} doesn't list an age range")
     elif unknown_names:
         left_out.append(f"{len(unknown_names)} matches don't list an age range, so I can't confirm they suit a child under 3")
-    in_stock_first = lambda rp: rp[0].get("availability") == "out_of_stock"  # noqa: E731  stable: keeps relevance order
-    picks = sorted(picks, key=in_stock_first)
+    # Stable sort, so relevance order is kept within each group: products that name the requested type first
+    # (v2 T22: a tea set and a bath toy ranked above two board games for "board game"), then in stock first.
+    words = category_words(c.get("category"))
+    picks = sorted(picks, key=lambda rp: (bool(words) and not names_category(*rp, words),
+                                          rp[0].get("availability") == "out_of_stock"))
     return picks[:TOP_N_ANSWER], left_out, dropped
 
 
@@ -282,13 +305,9 @@ def confirmed_no_match(state: AgentState, picks) -> str | None:
     The LLM's `no_match` alone is not trusted (it could hide good results); generic words like "set" don't count.
     """
     category = ((state.get("constraints") or {}).get("category") or "").strip()
-    words = [w for w in re.findall(r"[a-z]+", category.lower()) if w not in GENERIC_WORDS and len(w) > 2]
-    if not words:
+    words = category_words(category)
+    if not words or any(names_category(r, p, words) for r, p in picks):
         return None
-    for r, p in picks:
-        text = f"{r.get('title') or ''} {p.get('features_snippet') or ''}".lower()
-        if any(re.search(rf"\b{re.escape(w.rstrip('s'))}", text) for w in words):
-            return None
     return category
 
 
@@ -301,6 +320,10 @@ def drop_filler(answer: str, left_out: list[str]) -> str:
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+# A sentence that says a product was NOT picked must not get its markers (v2b replay T22: "I left out the
+# Green Toys Submarine..." was cited, so the left-out product stayed in the table).
+LEFT_OUT_RE = re.compile(r"\b(left out|leaving out|didn't include|did not include|excluded|skipped|isn't a|is not a)\b",
+                         re.I)
 _TRAILING_MARKERS = re.compile(r"(?:\s*\[\d+\]){2,}\s*$")
 
 
@@ -319,6 +342,13 @@ def _names(words: list[str], key: list[str], mismatches: int) -> bool:
     return any(sum(w != k for w, k in zip(words[j:j + n], key)) <= mismatches for j in range(len(words) - n + 1))
 
 
+def _own_line_markers(answer: str, trailing: re.Match, rows: list[ComparisonRow]) -> bool:
+    """True if a marker run at the end belongs to one product and sits on a line that has text before it."""
+    line = answer[: trailing.start()].rsplit("\n", 1)[-1].strip()
+    found = set(MARKER_RE.findall(trailing.group()))
+    return bool(line) and any(found <= set(r["citation_markers"]) for r in rows)
+
+
 def place_markers(answer: str, rows: list[ComparisonRow]) -> tuple[str, int]:
     """Put each product's markers after the first sentence that names it; drop a marker cluster left at the end.
 
@@ -326,6 +356,8 @@ def place_markers(answer: str, rows: list[ComparisonRow]) -> tuple[str, int]:
     which breaks per-fact citation. Returns (answer, number of products whose markers were placed by code).
     """
     trailing = _TRAILING_MARKERS.search(answer)
+    if trailing and _own_line_markers(answer, trailing, rows):
+        trailing = None  # the last product's own markers, e.g. "... 20 pieces. [4][5]", not a cluster
     body_before = answer[: trailing.start()] if trailing else answer
     pieces = _SENTENCE_END.split(answer)
     seps = _SENTENCE_END.findall(answer)
@@ -336,10 +368,11 @@ def place_markers(answer: str, rows: list[ComparisonRow]) -> tuple[str, int]:
             continue  # already cited in the text (outside an end-of-answer cluster)
         # Exact title words first; then, on lines with no marker yet, allow one differing word
         # (the LLM fixes catalog typos, e.g. "Small Wold Toys" -> "Small World Toys").
-        hit = next((i for i, piece in enumerate(pieces) if _names(_words(piece), key, 0)), None)
+        hit = next((i for i, piece in enumerate(pieces)
+                    if not LEFT_OUT_RE.search(piece) and _names(_words(piece), key, 0)), None)
         if hit is None and len(key) == 3:
-            hit = next((i for i, piece in enumerate(pieces)
-                        if not MARKER_RE.search(piece) and _names(_words(piece), key, 1)), None)
+            hit = next((i for i, piece in enumerate(pieces) if not MARKER_RE.search(piece)
+                        and not LEFT_OUT_RE.search(piece) and _names(_words(piece), key, 1)), None)
         if hit is not None and not any(m in pieces[hit] for m in row["citation_markers"]):
             pieces[hit] = pieces[hit].rstrip() + " " + "".join(row["citation_markers"])
             placed += 1
@@ -396,6 +429,8 @@ def answerer_node(state: AgentState) -> dict:
                     source += " (spoken summary from template)"
                 picks, rows, citations = keep_cited(answer, picks, rows, citations)
                 warn = needs_warning_note(state, picks)
+                if not llm_spoken.strip():  # rebuild it for the products actually shown
+                    spoken = template_answer(picks, rows, left_out, child_age)[1]
             else:  # an uncited answer is never shown; the template is fully cited
                 source = "template (LLM answer had no citation markers)"
         except Exception as e:  # noqa: BLE001

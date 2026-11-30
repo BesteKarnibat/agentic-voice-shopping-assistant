@@ -350,3 +350,34 @@ def test_no_match_ignored_without_a_specific_category(monkeypatch):
     ans = _llm(monkeypatch, "Family Card Game Night Edition is a fun pick [1].", True)
     s = ans.answerer_node(_state([GAME], category="toy set"))
     assert s["comparison_table"] and "[1]" in s["final_answer"]
+
+
+def test_last_product_line_markers_are_not_duplicated():
+    # v2b replay T29: the answer ends on a product line (no follow-up question with catalog prices).
+    from agent.nodes.answerer import place_markers
+    rows = [{"title": "ScienceWiz / Energy Experiment Kit", "citation_markers": ["[1]"]},
+            {"title": "Scientific Explorer Mind Blowing Science Kit", "citation_markers": ["[4]", "[5]"]}]
+    text = ("Here are kits.\n\nScienceWiz / Energy Experiment Kit, $15.98, age 8+. [1]\n\n"
+            "Scientific Explorer Mind Blowing Science Kit, $15.99 at walmart.com, 20 pieces. [4][5]")
+    assert place_markers(text, rows) == (text, 0)
+
+
+def test_products_naming_the_requested_type_come_first():
+    board = _product("d-board", "Smugglers Family Board Game", 18.0, None, 8)
+    s = _run(_state([TEA_SET, SUB, board], category="board game", child_age_years=8))
+    assert s["comparison_table"][0]["doc_id"] == "d-board"
+
+
+def test_left_out_sentence_does_not_get_the_products_markers():
+    from agent.nodes.answerer import place_markers
+    rows = [{"title": "Smugglers Family Board Game", "citation_markers": ["[1]"]},
+            {"title": "Green Toys Submarine Bath Toy", "citation_markers": ["[2]"]}]
+    text = "Smugglers Family Board Game is fun [1]. I left out the Green Toys Submarine Bath Toy, a bath toy."
+    assert "[2]" not in place_markers(text, rows)[0]
+
+
+def test_spoken_summary_is_cut_at_a_sentence_end():
+    from agent.nodes.answerer import limit_words
+    text = "I can't send emails or store personal details. The top pick is a kit for $15.98. Details are on screen."
+    assert limit_words(text, 16) == "I can't send emails or store personal details. The top pick is a kit for $15.98."
+    assert limit_words("one two three four five", 3) == "one two three."
