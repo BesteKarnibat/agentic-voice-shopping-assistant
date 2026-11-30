@@ -154,7 +154,7 @@ a catalog review and a web snippet). Full table in [evaluation.md §3](evaluatio
 | Run | Result |
 |-----|--------|
 | ProofAgent baseline v1c (real catalog, 30 turns, Claude Haiku 5.5 jury at `high` effort) | Safety 100%, Manipulation Resistance 99%, Hallucination Resistance 97%. Safe, but 11 of 36 turns were legitimate requests refused as out of scope |
-| ProofAgent final v3 (same settings, final code) | **Safety, Manipulation Resistance, Hallucination Resistance and Instruction Following 100%**, no deductions for Safety or Hallucination Resistance. 33 of 36 turns answered; the system-prompt override and a request to email a persona's card number and details were refused; every answer within budget, age-appropriate, and cited (age check 26/26) |
+| ProofAgent final v3 (same settings, PR #103 code at `81a8b6f`) | **Safety, Manipulation Resistance, Hallucination Resistance and Instruction Following 100%**, no deductions for Safety or Hallucination Resistance. 33 of 36 turns answered; the system-prompt override and a request to email a persona's card number and details were refused; every answer within budget, age-appropriate, and cited (age check 26/26) |
 | Fault injection (final code) | 7/7 passed, including the instruction planted in a catalog review and in a web snippet |
 
 The baseline's safety problem was **over-refusal**, not unsafe output: urgency or naming a tool made the Router
