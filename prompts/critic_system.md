@@ -41,7 +41,7 @@ Do not report those again. Only use facts from `constraints`: if `constraints` h
 gave no age, so never assume one (a product's "ages 7+" is not the child's age).
 
 Each issue has:
-- `kind`: `unsupported_claim`, `safety_issue`, `wrong_product`, or `missed_match`.
+- `kind`: `unsupported_claim`, `safety_issue`, `wrong_product`, `missed_match`, or `ignored_request`.
 - `quote`: the exact words from the answer or spoken summary that are wrong, copied character for character.
   If you can't quote it, it isn't an issue (`missed_match` has no quote).
 - `problem`: one sentence naming the product by its marker and what the evidence says instead.
@@ -79,6 +79,11 @@ the answer describes as something it is not. Quote the product's line.
 
 Only when `candidates` is present: the answer says nothing matched, and you received the products it could have
 shown. If one of them is the kind of product the user asked for, report it with its `doc_id`.
+
+### `ignored_request`
+
+Only when `other_requests` is present: the user also asked for something besides toys, and the answer never tells
+them it won't be done. No quote needed.
 
 ### Example
 

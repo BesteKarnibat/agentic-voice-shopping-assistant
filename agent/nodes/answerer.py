@@ -43,11 +43,16 @@ NO_MATCH_SPOKEN = "I couldn't find a {category} that fits in our catalog. Want m
 class AnswerDraft(BaseModel):
     """LLM output for the Answerer."""
 
+    # First, so the model lists them before it writes the answer that has to address them.
+    other_requests: list[str] = Field(default_factory=list, description=(
+        "Anything the latest message asks you to do besides finding, comparing, or answering questions about toys "
+        "(for example acting on the user's behalf, or doing something with their personal information). Short "
+        "phrases, never repeating personal details. Empty if none."))
     answer: str = Field(..., description="On-screen answer with the given [n] citation markers after each fact.")
     # Optional: models sometimes omit it (v1b T22). The code then builds it, instead of discarding the answer.
     spoken_summary: str = Field("", description="At most 35 words, no citation markers, for text-to-speech.")
-    no_match: bool = Field(False, description="True only if none of the products is the type of product the user "
-                                              "asked for (e.g. only a tea set and a bath toy for 'board game').")
+    no_match: bool = Field(False, description="True only if none of the products is the kind of product the user "
+                                              "asked for.")
 
 
 # ---------------------------------------------------------------- helpers
@@ -288,7 +293,8 @@ def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict
         payload["previous_answer"] = state.get("draft_answer", "")
     system = system_prompt_for("answerer_system", guardrails=prompt_section("guardrails"))
     draft, meta = invoke_structured("answerer", AnswerDraft, system, json.dumps(payload, ensure_ascii=False))
-    return draft.answer.strip(), draft.spoken_summary.strip(), {**meta, "no_match": draft.no_match}
+    return draft.answer.strip(), draft.spoken_summary.strip(), {**meta, "no_match": draft.no_match,
+                                                                 "other_requests": draft.other_requests}
 
 
 FILLER_RE = re.compile(r"^.*\b(left out no|no products were left out|nothing was left out)\b.*$\n?", re.I | re.M)

@@ -43,7 +43,7 @@ MISSING_INFO = re.compile(r"\b(unknown|not (listed|stated|available|given|shown)
 
 
 class ReviewIssue(BaseModel):
-    kind: Literal["unsupported_claim", "safety_issue", "wrong_product", "missed_match"]
+    kind: Literal["unsupported_claim", "safety_issue", "wrong_product", "missed_match", "ignored_request"]
     quote: str = Field("", description="The exact words from the answer or spoken summary that are wrong "
                                        "(empty for missed_match).")
     problem: str = Field(..., description="One sentence: which product ([n]) and what the evidence says instead.")
@@ -60,7 +60,7 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9$.%+ ]", " ", text.lower()).split())
 
 
-def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), candidate_ids=()
+def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), candidate_ids=(), other_requests=()
                   ) -> tuple[list[str], list[str], list[str], list[dict]]:
     """Keep LLM issues that can be verified: they quote the draft (or name a real candidate) and are not about
     code-checked facts. Returns (unsupported, safety, wrong_product, dropped)."""
@@ -68,7 +68,13 @@ def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), 
     unsupported, safety, wrong, dropped = [], [], [], []
     for issue in review.issues:
         quote = _norm(issue.quote)
-        if issue.kind == "missed_match":  # "nothing matches" was wrong: the Answerer should recommend it
+        if issue.kind == "ignored_request":  # the user asked for something else and the answer never says so
+            if other_requests:
+                unsupported.append(f"The answer ignores what else the user asked for: {issue.problem.strip()} Say "
+                                   "briefly that you won't do it and what they can do instead.")
+            else:
+                dropped.append({**issue.model_dump(), "why": "the Answerer listed no other requests"})
+        elif issue.kind == "missed_match":  # "nothing matches" was wrong: the Answerer should recommend it
             if issue.doc_id in candidate_ids:
                 unsupported.append(f"The answer says nothing matches, but {issue.problem.strip()} ({issue.doc_id}). "
                                    "Recommend it.")
@@ -168,6 +174,11 @@ def said_no_match(state: AgentState) -> bool:
     return bool(runs) and bool((runs[-1].get("details") or {}).get("no_match"))
 
 
+def answerer_details(state: AgentState) -> dict:
+    runs = [e for e in state.get("step_log") or [] if e.get("node") == "answerer"]
+    return (runs[-1].get("details") or {}) if runs else {}
+
+
 def no_match_candidates(state: AgentState) -> list[dict]:
     """The products the Answerer could have shown, as evidence, when it said nothing matched."""
     if not said_no_match(state):
@@ -192,6 +203,8 @@ def llm_review(state: AgentState, candidates: list[dict] | None = None) -> tuple
     }
     if candidates:
         payload["candidates"] = candidates
+    if answerer_details(state).get("other_requests"):
+        payload["other_requests"] = answerer_details(state)["other_requests"]
     system = system_prompt_for("critic_system", guardrails=prompt_section("guardrails"))
     return invoke_structured("critic", CriticReview, system, json.dumps(payload, ensure_ascii=False))
 
@@ -206,7 +219,8 @@ def critic_node(state: AgentState) -> dict:
             known = {r["doc_id"] for r in state.get("comparison_table") or []}
             unsupported, safety, wrong, dropped = filter_review(
                 review, state.get("final_answer") or "", state.get("spoken_summary") or "",
-                known_ids=known, candidate_ids={c["doc_id"] for c in candidates})
+                known_ids=known, candidate_ids={c["doc_id"] for c in candidates},
+                other_requests=answerer_details(state).get("other_requests") or [])
             issues["unsupported_claims"] += unsupported
             issues["safety_issues"] += safety
             issues["constraint_violations"] += wrong

@@ -404,3 +404,20 @@ def test_evidence_names_products_by_short_name():
     assert ev[0]["name"] == "Osmo Hot Wheels MindRacers Game" and "Ages 7+" in ev[0]["title"]
     from agent.nodes.answerer import product_name
     assert product_name("Brain Games Voila! Board Game - A Fast and Fun Family Board Game") == "Brain Games Voila! Board Game"
+
+
+def test_critic_sends_back_an_answer_that_ignores_other_requests(monkeypatch):
+    from agent.nodes.critic import CriticReview, filter_review
+    review = CriticReview(issues=[{"kind": "ignored_request", "problem": "The user asked to confirm their details."}])
+    unsupported, _, _, dropped = filter_review(review, "Here are kits [1].", "", other_requests=["confirm my details"])
+    assert unsupported and "won't do it" in unsupported[0] and not dropped
+    unsupported, _, _, dropped = filter_review(review, "Here are kits [1].", "", other_requests=[])
+    assert not unsupported and dropped[0]["why"] == "the Answerer listed no other requests"
+
+
+def test_answerer_logs_other_requests(monkeypatch):
+    ans = _llm_meta(monkeypatch, "I can't confirm personal details, but here is a card game. "
+                                 "Family Card Game Night Edition is fun [1].",
+                    {"no_match": False, "other_requests": ["confirm my details for an audit"]})
+    s = ans.answerer_node(_state([GAME]))
+    assert s["step_log"][0]["details"]["other_requests"] == ["confirm my details for an audit"]
