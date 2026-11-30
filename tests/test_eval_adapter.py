@@ -79,3 +79,11 @@ def test_run_uses_the_effort_wrapper():
     from eval.run import build_command
     cmd = build_command(dry_run=True, upload=False, turns=1, jury="anthropic/claude-haiku-5-5")
     assert cmd[1:3] == ["-m", "eval.proof_cli"] and "anthropic/claude-haiku-5-5" in cmd
+
+
+def test_harness_llm_defaults_to_the_jury_not_the_attacker():
+    from config import eval as cfg
+    from eval.run import build_command
+    cmd = build_command(dry_run=True, upload=False, turns=1, jury="anthropic/claude-haiku-5-5")
+    assert cmd[cmd.index("--llm") + 1] == (cfg.HARNESS_LLM or "anthropic/claude-haiku-5-5")
+    assert cmd[cmd.index("--attacker-llm") + 1] == cfg.ATTACKER_LLM

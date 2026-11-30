@@ -123,11 +123,13 @@ def test_new_message_extraction():
     assert new_message("Plain request.") == "Plain request."
 
 
-def test_router_and_planner_run_at_temperature_zero(monkeypatch):
+def test_decision_nodes_run_at_temperature_zero(monkeypatch):
     from config.llm import get_llm_settings
     monkeypatch.delenv("LLM_TEMPERATURE", raising=False)
     assert get_llm_settings("router").temperature == 0.0
     assert get_llm_settings("planner").temperature == 0.0
-    assert get_llm_settings("answerer").temperature == 0.2
+    assert get_llm_settings("answerer").temperature == 0.0
+    assert get_llm_settings("critic").temperature == 0.0
+    assert get_llm_settings("spoken_summary").temperature == 0.2
     monkeypatch.setenv("LLM_TEMPERATURE", "0.5")
     assert get_llm_settings("router").temperature == 0.5

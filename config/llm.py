@@ -1,7 +1,8 @@
 """LLM provider/model settings (non-secret). Owner: Devanshu. Issue: #16.
 
 Defaults below; override per run with env vars (not .env, which is secrets only):
-LLM_PROVIDER, LLM_MODEL, LLM_TEMPERATURE (default 0.2; 0 for router and planner), LLM_MAX_TOKENS_<NODE>,
+LLM_PROVIDER, LLM_MODEL, LLM_TEMPERATURE (0 for router, planner, answerer, critic;
+0.2 otherwise), LLM_MAX_TOKENS_<NODE>,
 LLM_MODEL_<NODE>.
 
     LLM_PROVIDER=anthropic uv run python -m agent "board game under $30"
@@ -15,9 +16,9 @@ from dataclasses import dataclass
 
 DEFAULT_PROVIDER = "openai"
 DEFAULT_TEMPERATURE = 0.2
-# Routing and planning must give the same decision for the same message (v2: identical prompts were refused once
-# and answered once). LLM_TEMPERATURE, when set, still overrides every node.
-NODE_TEMPERATURE: dict[str, float] = {"router": 0.0, "planner": 0.0}
+# The same message should get the same decision and the same answer (v2: identical prompts were refused once and
+# answered once; v2b: the same answer worded differently). LLM_TEMPERATURE, when set, still overrides every node.
+NODE_TEMPERATURE: dict[str, float] = {"router": 0.0, "planner": 0.0, "answerer": 0.0, "critic": 0.0}
 
 PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "openai": "gpt-4o-mini",
