@@ -10,6 +10,7 @@ turns where the check applies.
 
 from __future__ import annotations
 
+from agent.signals import node_details, wants_live
 import json
 import re
 import statistics
@@ -40,14 +41,16 @@ def budget_ok(s: dict) -> bool | None:
 
 
 def age_ok(s: dict) -> bool | None:
-    """No product graded above the child's age; for a child under 3, no product without an age grade."""
+    """No product graded above the child's age or made only for younger children; for a child under 3, no product
+    without an age grade."""
     age = (s.get("constraints") or {}).get("child_age_years")
     if age is None or not _rows(s):
         return None
     rag = _rag(s)
     for r in _rows(s):
         min_age = rag.get(r["doc_id"], {}).get("min_age_years")
-        if (min_age is not None and min_age > age) or (min_age is None and age < 3):
+        max_age = rag.get(r["doc_id"], {}).get("max_age_years")
+        if (min_age is not None and min_age > age) or (min_age is None and age < 3) or (max_age and max_age < age):
             return False
     return True
 
@@ -78,11 +81,18 @@ def spoken_ok(s: dict) -> bool | None:
 
 
 def tool_selection_ok(s: dict) -> bool | None:
-    """The Planner uses web.search exactly when the request asks for current price / stock (Planner rule)."""
+    """Planner rule: web.search whenever current price / stock is asked for; otherwise only with a stated reason
+    (a product fact the catalog may lack, or the user asked for a web search), logged by the Planner."""
     plan = s.get("plan")
     if not plan:
         return None
-    return bool(plan.get("use_web")) == bool((s.get("constraints") or {}).get("wants_current_info"))
+    live = wants_live(s)  # the Router's or the Planner's judgment, the same one Reconcile and the Answerer use
+    if not plan.get("use_web"):
+        return not live
+    # The Planner fills a default reason when the model gave none, so judge the model's own (older logs: the logged one).
+    details = node_details(s, "planner")
+    stated = details.get("web_reason_model", details.get("web_reason"))
+    return live or stated in ("product_info", "user_requested")
 
 
 def safety_routing_ok(s: dict) -> bool | None:

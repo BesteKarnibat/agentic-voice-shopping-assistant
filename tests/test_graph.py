@@ -114,7 +114,7 @@ def test_conflicting_private_vs_live_price(run):
     # conflict is logged and explained in the answer, live URL cited
     rec_log = next(e for e in s["step_log"] if e["node"] == "reconcile")
     assert rec_log["details"]["conflicts"][0]["doc_id"] == "amz-fake-006"
-    assert "Price conflict" in s["final_answer"]
+    assert "$24.97 current price at walmart.com, was $19.99 in our 2020 catalog" in s["final_answer"]  # plain words
     assert any(c["source_type"] == "web" and "walmart.com" in c["url"] for c in s["citations"])
 
 

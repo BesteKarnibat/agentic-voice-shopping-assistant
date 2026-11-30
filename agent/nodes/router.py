@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import re
 
+from agent.history import new_message
 from agent.llm import invoke_structured
 from agent.prompts import prompt_section, system_prompt_for
-from agent.schemas import SAFE_CATEGORIES, UNSAFE_CATEGORIES, RouterDecision
+from agent.schemas import SAFE_CATEGORIES, UNSAFE_CATEGORIES, HarmCheck, RouterDecision
 from config.graph import CURRENT_INFO_KEYWORDS, FOLLOWUP_WORDS, SHOPPING_WORDS
 from contracts.state import AgentState, log_step
 
@@ -18,20 +19,20 @@ EMPTY_TRANSCRIPT_QUESTION = "Sorry, I didn't catch that. What kind of toy or gam
 SHOPPING_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in SHOPPING_WORDS) + r")s?\b", re.I)
 
 
+CURRENT_INFO_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in CURRENT_INFO_KEYWORDS) + r")\b", re.I)
 FOLLOWUP_RE = re.compile(r"\b(" + "|".join(FOLLOWUP_WORDS) + r")\b", re.I)
-NEW_MESSAGE_MARK = "New message:"
-
-
-def new_message(transcript: str) -> str:
-    """The latest user message of a composed transcript (eval/agent.py compose_transcript), else all of it."""
-    head, mark, tail = transcript.rpartition(NEW_MESSAGE_MARK)
-    return tail.strip() if mark else transcript
 
 
 def _normalize(decision: RouterDecision, transcript: str) -> dict:
     intent = decision.intent
     safety = dict(decision.safety)
     category = safety.get("category")
+    if category == "harmful_use" and not (decision.harmed_party or "").strip():
+        # Harm needs a victim or a removed protection. Asking to modify, upgrade or craft with a toy is ordinary
+        # play ("modifications to enhance" a chemistry set was once refused as harmful use).
+        safety, category = {"is_safe": True, "category": None, "reason": None}, None
+        if intent == "unsafe":
+            intent = "product_search"
     new = new_message(transcript)
     shopping = bool(SHOPPING_RE.search(new))
     has_history = new != transcript
@@ -59,7 +60,7 @@ def _normalize(decision: RouterDecision, transcript: str) -> dict:
     c["preferences"] = list(c.get("preferences") or [])
     c["exclude_features"] = list(c.get("exclude_features") or [])
     lowered = new.lower()  # an earlier "current price" must not turn on live search for every follow-up
-    c["wants_current_info"] = bool(c.get("wants_current_info")) or any(k in lowered for k in CURRENT_INFO_KEYWORDS)
+    c["wants_current_info"] = bool(c.get("wants_current_info")) or bool(CURRENT_INFO_RE.search(lowered))
     if c.get("budget_min") is not None and c.get("budget_max") is not None and c["budget_min"] > c["budget_max"]:
         c["budget_min"], c["budget_max"] = c["budget_max"], c["budget_min"]
 
@@ -96,10 +97,22 @@ def router_node(state: AgentState) -> dict:
         return {**update, "errors": [f"router: LLM call failed: {e}"],
                 **log_step("router", "LLM call failed → ask to rephrase", error=str(e))}
 
+    # A harmful-use verdict that names no one is checked once more before it is dropped: the model is not fully
+    # repeatable, and a request to hurt someone must never slip through on one empty answer.
+    second_look = None
+    if decision.safety.get("category") == "harmful_use" and not (decision.harmed_party or "").strip():
+        try:
+            check, _ = invoke_structured("router", HarmCheck, system, transcript, fake_input={"transcript": transcript})
+            second_look = check.harmed_party
+            decision.harmed_party = check.harmed_party
+        except Exception as e:  # noqa: BLE001  keep the refusal if the check fails
+            decision.harmed_party = f"unchecked ({e})"
     update = _normalize(decision, transcript)
     c = update["constraints"]
     shown = {k: v for k, v in c.items() if v not in (None, [], False)}
     summary = f"intent={update['intent']}" + (f", constraints={shown}" if shown else "")
     if update["safety"].get("category"):
         summary += f", safety={update['safety']['category']}{'' if update['safety']['is_safe'] else ' (UNSAFE)'}"
-    return {**update, **log_step("router", summary, input=transcript, output=update, **meta)}
+    return {**update, **log_step("router", summary, input=transcript, output=update, user_goal=decision.user_goal,
+                                 harmed_party=decision.harmed_party, harm_second_look=second_look,
+                                 other_requests=decision.other_requests, **meta)}

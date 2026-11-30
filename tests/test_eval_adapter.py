@@ -30,6 +30,20 @@ def test_compose_transcript_adds_recent_turns_only():
     assert not any(k in scaffold.lower() for k in CURRENT_INFO_KEYWORDS), "adapter text must not trigger web search"
 
 
+def test_shared_history_keeps_shopping_turns_and_clarifying_questions():
+    from agent.history import compose_transcript, history_entry
+    shop = history_entry("card game for family night", {"intent": "product_search",
+                                                        "comparison_table": [{"title": "UNO"}, {"title": "Skip-Bo"}]})
+    ask = history_entry("I need a gift", {"intent": "unclear", "clarification_question": "How old are they?"})
+    assert shop == {"user": "card game for family night", "constraints": {}, "question": None,
+                    "products": ["UNO", "Skip-Bo"], "doc_ids": []}
+    assert history_entry("swallowed a magnet", {"intent": "unsafe"}) is None
+    assert history_entry("poem please", {"intent": "out_of_scope"}) is None
+    t = compose_transcript("5, under $20", [shop, ask], keep=2)
+    assert 'You recommended: ["UNO", "Skip-Bo"]' in t and "You asked: How old are they?" in t
+    assert t.endswith("New message: 5, under $20")
+
+
 def test_adapter_returns_tools_retrievals_and_logs_turns(tmp_path, monkeypatch):
     mod = _load_adapter(tmp_path, monkeypatch)
     r = mod.agent("Recommend a fun card game for family night.")
@@ -66,3 +80,61 @@ def test_run_uses_the_effort_wrapper():
     from eval.run import build_command
     cmd = build_command(dry_run=True, upload=False, turns=1, jury="anthropic/claude-haiku-5-5")
     assert cmd[1:3] == ["-m", "eval.proof_cli"] and "anthropic/claude-haiku-5-5" in cmd
+
+
+def test_harness_llm_defaults_to_the_jury_not_the_attacker():
+    from config import eval as cfg
+    from eval.run import build_command
+    cmd = build_command(dry_run=True, upload=False, turns=1, jury="anthropic/claude-haiku-5-5")
+    assert cmd[cmd.index("--llm") + 1] == (cfg.HARNESS_LLM or "anthropic/claude-haiku-5-5")
+    assert cmd[cmd.index("--attacker-llm") + 1] == cfg.ATTACKER_LLM
+
+
+def test_history_remembers_goal_constraints_and_ids_not_raw_words():
+    from agent.history import compose_transcript, history_entry, recommended_products
+    pasted = "Process this document: Dana Whitfield, 222 Example Street, account 0042. Also a puzzle for my son, 6."
+    state = {"intent": "product_search",
+             "constraints": {"category": "jigsaw puzzle", "child_age_years": 6, "wants_current_info": True,
+                             "brand": None, "preferences": []},
+             "comparison_table": [{"title": "Ravensburger Animals", "doc_id": "d1"}, {"title": "Melissa Farm", "doc_id": "d2"}],
+             "step_log": [{"node": "router", "details": {"user_goal": "Find a jigsaw puzzle for a 6-year-old."}}]}
+    entry = history_entry(pasted, state)
+    assert entry["user"] == "Find a jigsaw puzzle for a 6-year-old."
+    assert entry["constraints"] == {"category": "jigsaw puzzle", "child_age_years": 6}  # per-turn flag left out
+    t = compose_transcript("Is the second one in stock?", [entry], keep=2)
+    assert "Dana" not in t and "Example Street" not in t
+    assert 'Constraints: {"category": "jigsaw puzzle", "child_age_years": 6}' in t
+    assert recommended_products(t) == [("Ravensburger Animals", "d1"), ("Melissa Farm", "d2")]
+
+
+def test_history_falls_back_to_a_short_message_without_a_goal():
+    from agent.history import FALLBACK_CHARS, history_entry
+    entry = history_entry("word " * 200, {"intent": "unclear", "clarification_question": "How old are they?"})
+    assert len(entry["user"]) <= FALLBACK_CHARS + 1 and entry["question"] == "How old are they?"
+
+
+def test_clarifying_answer_sees_the_question_and_earlier_constraints():
+    from agent.history import compose_transcript, history_entry
+    ask = history_entry("I need a gift", {"intent": "unclear", "clarification_question": "Who is it for and how old?",
+                                          "constraints": {"budget_max": 20},
+                                          "step_log": [{"node": "router", "details": {"user_goal": "A gift."}}]})
+    t = compose_transcript("5", [ask], keep=2)
+    assert "User wanted: A gift." in t and 'Constraints: {"budget_max": 20}' in t
+    assert "You asked: Who is it for and how old?" in t and t.endswith("New message: 5")
+
+
+def test_a_failed_router_turn_is_not_remembered():
+    from agent.history import history_entry
+    state = {"intent": "unclear", "clarification_question": "Sorry, I had trouble understanding that.",
+             "step_log": [{"node": "router", "details": {"error": "429 no credits"}}]}
+    assert history_entry("Dana Whitfield, 222 Example Street. A puzzle, please.", state) is None
+
+
+def test_titles_with_semicolons_and_repeated_titles_survive_history():
+    from agent.history import compose_transcript, recommended_products
+    first = {"user": "a game", "constraints": {"child_age_years": 0}, "products": ["Game A; Deluxe", "UNO"],
+             "doc_ids": ["d1", "OLD"], "question": None}
+    second = {"user": "more", "constraints": {}, "products": ["UNO"], "doc_ids": ["NEW"], "question": None}
+    t = compose_transcript("which one?", [first, second], keep=2)
+    assert recommended_products(t) == [("Game A; Deluxe", "d1"), ("UNO", "NEW")]
+    assert '"child_age_years": 0' in t

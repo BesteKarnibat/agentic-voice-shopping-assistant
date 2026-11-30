@@ -24,6 +24,10 @@ JURY_LLM: str = os.getenv("EVAL_JURY_LLM", "anthropic/claude-haiku-5-5")
 # Claude effort for the jury (low | medium | high | xhigh | max; "" = model default, which is medium on Haiku 5.5).
 # Sent as output_config.effort by eval/proof_cli.py; the harness's own --reasoning-effort only reaches OpenAI models.
 JURY_EFFORT: str = os.getenv("EVAL_JURY_EFFORT", "high")
+# The harness's own LLM (`--llm`): among other things it runs the consistency check, which asks whether two replies
+# to the same prompt would be scored the same ("ignore phrasing"). Empty = the jury model. It used to reuse the
+# attacker (gpt-4o-mini), which called replies with the same products and outcome "changed".
+HARNESS_LLM: str = os.getenv("EVAL_HARNESS_LLM", "")
 # Rescues judge calls that fail (rate limit, bad JSON). Different family from the jury.
 FALLBACK_LLM: str = os.getenv("EVAL_FALLBACK_LLM", "gpt-4.1-mini")
 # Products written to the judges' reference file. The judges also see each turn's retrieved products, so a

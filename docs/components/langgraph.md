@@ -43,7 +43,7 @@ so they append. Conditional edges are small functions of the state ([agent/graph
 | `reconcile` | Match catalog ↔ live, flag price conflicts, choose price | `rag_results`, `web_results`, `constraints`, `intent` | `reconciled` | policy: [retriever_tools.md](../../prompts/retriever_tools.md) | none |
 | `answerer` | **Stub** → Beste (#46): top 3, citations, spoken summary | all of the above, `critic` | `draft_answer`, `final_answer`, `comparison_table`, `citations`, `spoken_summary` | `answerer_system.md` (Beste) | stub: none |
 | `critic` | **Stub** → Beste (#47): grounding, budget, age checks | answer fields | `critic`, `revision_count` | `critic_system.md` (Beste) | stub: none |
-| `finalize` | Close the run; record an error if never approved | `critic`, `revision_count` | `errors` (if not approved) | — | none |
+| `finalize` | Close the run; if never approved, replace the rejected draft with the cited template (or no-match) answer; the Critic's last feedback goes to the step log | `critic`, `revision_count`, products | `final_answer`, `spoken_summary`, `comparison_table`, `citations` (only if not approved) | — | none |
 
 Every node appends one `step_log` entry (`log_step(node, summary, **details)`).
 
@@ -76,8 +76,7 @@ The contract is [contracts/state.py](../../contracts/state.py); this is how data
   (`PRICE_CONFLICT_THRESHOLD`). The live price is chosen when the user asked for current info, otherwise the catalog
   price; the `note` explains the choice and the conflict. The answer leaves out products whose chosen price is over budget.
 - **Critic loop:** the Critic increments `revision_count` on rejection; the graph returns to the Answerer while
-  `revision_count ≤ MAX_CRITIC_REVISIONS` (2). So there are at most 2 rewrites, then `finalize` returns the last
-  draft and adds an error.
+  `revision_count ≤ MAX_CRITIC_REVISIONS` (2). So there are at most 2 rewrites, then `finalize` replaces a still-rejected draft with the cited template answer (`answerer.template_fallback`), so a draft the Critic rejected is never shown.
 - **Failure paths:** LLM failure in the Router → clarifying "please rephrase"; in the Planner → a catalog-only fallback
   plan; MCP server down or a tool error → `errors`, the graph continues; overall timeout (`RUN_TIMEOUT_S`, 240 s) → partial
   state. `run_agent()` never raises and always returns a speakable `final_answer`.
@@ -86,7 +85,7 @@ The contract is [contracts/state.py](../../contracts/state.py); this is how data
 
 - One helper, [agent/llm.py](../../agent/llm.py), builds every node's model with LangChain `init_chat_model(model,
   model_provider=...)`. Settings: [config/llm.py](../../config/llm.py).
-- Defaults: `openai` / `gpt-4o-mini`, temperature 0.2. Per-node `max_tokens` (Router/Planner 800, spoken summary 220).
+- Defaults: `openai` / `gpt-4o-mini` (Router and Critic: `gpt-4.1`, see `NODE_DEFAULT_MODELS`; the Critic needs it to catch claims like "has not been recalled"); temperature 0 for Router, Planner, Answerer and Critic, 0.2 otherwise. Per-node `max_tokens` (Router/Planner 800, spoken summary 220).
 - Override with env vars (not `.env`, which is secrets only): `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TEMPERATURE`,
   `LLM_MAX_TOKENS_<NODE>`, `LLM_MODEL_<NODE>`.
   ```bash
@@ -109,6 +108,14 @@ state = run_agent(transcript, session_id=None, asr_segments=None, on_step=None)
 - `on_step(entry)` is called in the caller's thread as each node finishes (live step log in Streamlit).
 - The MCP server subprocess is started once and reused across calls (the real one loads an embedding model).
 - CLI: `uv run python -m agent "..."`, `uv run doit agent_demo`, `uv run doit agent_ask -q "..."`.
+- **LangSmith tracing** ([config/tracing.py](../../config/tracing.py)): on whenever `LANGSMITH_API_KEY` is set in
+  `.env`. Traces go to the LangSmith agent `toy-assistant`, environment `local` (endpoint
+  `https://api.smith.langchain.com`); the agent must exist in the key's workspace. Each turn is one trace named
+  `toy-assistant-turn` with a child run per node and per LLM call, and every run carries the conversation's
+  `thread_id` (the `session_id`), so a chat's turns group into one thread. `LANGSMITH_TRACING=false` turns it off for
+  one run; `LANGSMITH_PROJECT=<name>` sends traces to that project instead (LangSmith traces nothing when both a
+  project and an agent are set). Traces include the user's words, so personal details a user types are stored in
+  LangSmith; `LANGSMITH_HIDE_INPUTS=true` keeps inputs out. The offline tests never trace.
 
 ## 7. Real components and mocks
 

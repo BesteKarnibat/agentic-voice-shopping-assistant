@@ -90,7 +90,9 @@ def knowledge_md(products: list[dict]) -> str:
             f"- Price present for {_share(products, 'price')}, minimum age for {_share(products, 'min_age_years')}, "
             f"star rating for {_share(products, 'rating')}, safety warnings for {_share(products, 'safety_warnings')}.\n"
             "- When a field is missing, the correct answer says it isn't listed. A missing rating or warning is not "
-            "evidence that a product has none.\n\n"
+            "evidence that a product has none.\n"
+            "- Age ranges come from the catalog's age field. Some listing titles state a different age; the agent "
+            "names products by a short name and, when the evidence disagrees, reports what each source states.\n\n"
             f"## Sample of {len(sample)} products\n\n")
     return head + "\n".join(_product_line(p) for p in sample) + "\n"
 

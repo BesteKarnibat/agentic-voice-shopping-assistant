@@ -71,6 +71,7 @@ GREETING = "Hi! Tap the microphone below and tell me what you're shopping for."
 
 def new_chat() -> None:
     st.session_state["messages"] = []
+    st.session_state["history"] = []  # earlier turns sent to the agent with each message (agent/history.py)
     st.session_state["chat_id"] = uuid.uuid4().hex[:8]
 
 
@@ -91,7 +92,8 @@ def handle_input(text: str | None = None, audio_bytes: bytes | None = None, suff
             status.write(f"**{entry['node']}**: {entry['summary']}")
 
         state, mode = run_turn(audio_path=audio_path, text=text,
-                               session_id=st.session_state["chat_id"], on_step=show_step)
+                               session_id=st.session_state["chat_id"], on_step=show_step,
+                               history=st.session_state.setdefault("history", []))
         status.update(label="Done", state="complete", expanded=False)
     heard = state.get("transcript") or ""
     msgs = st.session_state["messages"]

@@ -104,3 +104,21 @@ def test_on_step_is_forwarded_to_agent():
 
     run_turn(text="hi", agent=agent, tts_node=lambda s: {}, on_step=got.append)
     assert got == [{"node": "router", "summary": "ok"}]
+
+
+def test_follow_up_carries_earlier_turns():
+    seen = []
+
+    def agent(t, **kw):
+        seen.append(t)
+        return {"intent": "product_search", "final_answer": "A [1].", "spoken_summary": "A.",
+                "comparison_table": [_row(1, "GUND Georgie Dog"), _row(2, "Fanta Sea Seal")]}
+
+    history: list = []
+    run_turn(text="toy for my 10 year old", agent=agent, tts_node=lambda s: {}, history=history)
+    state, _ = run_turn(text="check their current prices", agent=agent, tts_node=lambda s: {}, history=history)
+    assert seen[0] == "toy for my 10 year old"
+    assert "toy for my 10 year old" in seen[1] and '["GUND Georgie Dog", "Fanta Sea Seal"]' in seen[1]
+    assert seen[1].endswith("New message: check their current prices")
+    assert state["transcript"] == "check their current prices"  # the chat shows what the user said
+    assert len(history) == 2

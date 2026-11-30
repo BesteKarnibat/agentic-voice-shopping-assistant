@@ -21,6 +21,7 @@ from typing import Callable, Optional
 from agent.graph import get_graph
 from agent.mcp_client import close_all_clients
 from config.graph import RUN_TIMEOUT_S
+from config.tracing import run_config
 from contracts.state import AgentState, StepLogEntry, log_step
 
 log = logging.getLogger(__name__)
@@ -76,7 +77,8 @@ def run_agent(
 
     async def _stream() -> None:
         seen = 0
-        async for value in get_graph().astream(initial, stream_mode="values"):
+        # Root run name + the conversation's thread_id for LangSmith (config/tracing.py); harmless when not tracing.
+        async for value in get_graph().astream(initial, run_config(initial["session_id"]), stream_mode="values"):
             latest["state"] = value
             entries = value.get("step_log") or []
             for entry in entries[seen:]:
