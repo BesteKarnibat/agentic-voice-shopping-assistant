@@ -49,6 +49,7 @@ def planner_node(state: AgentState) -> dict:
         rag_query = f"{constraints['category']} {rag_query}"
     forced_web = bool(constraints.get("wants_current_info")) or intent == "price_check"
     use_web = draft.use_web or forced_web
+    web_reason = ("current_info" if forced_web else draft.web_reason or "product_info") if use_web else None
     reasoning = draft.reasoning
     if forced_web and not draft.use_web:
         reasoning += " (web.search added: the user asked for current price/availability.)"
@@ -61,13 +62,14 @@ def planner_node(state: AgentState) -> dict:
         "use_web": use_web,
         "rag_query": rag_query,
         "rag_filters": rag_filters_from(constraints),
-        "web_query": (draft.web_query or f"{rag_query} price") if use_web else None,
+        "web_query": (draft.web_query or (f"{rag_query} price" if web_reason == "current_info" else rag_query))
+                     if use_web else None,
         "comparison_criteria": criteria,
         "top_k": DEFAULT_TOP_K,
         "reasoning": reasoning,
     }
     tools = "rag.search + web.search" if use_web else "rag.search only"
-    out = {"plan": plan, **log_step("planner", f"{tools}: {reasoning}", plan=plan, **meta)}
+    out = {"plan": plan, **log_step("planner", f"{tools}: {reasoning}", plan=plan, web_reason=web_reason, **meta)}
     if errors:
         out["errors"] = errors
     return out

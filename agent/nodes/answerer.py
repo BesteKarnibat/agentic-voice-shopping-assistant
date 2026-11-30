@@ -250,8 +250,9 @@ def template_answer(picks, rows, left_out, child_age=None) -> tuple[str, str]:
     return answer, spoken
 
 
-def evidence(picks, rows) -> list[dict]:
-    """Only the chosen products' facts go to the LLM."""
+def evidence(picks, rows, web_results=None) -> list[dict]:
+    """Only the chosen products' facts go to the LLM, plus the text of each product's matched live listing."""
+    snippets = {w.get("url"): w.get("snippet") for w in web_results or []}
     out = []
     for row, (r, p) in zip(rows, picks):
         out.append({
@@ -262,6 +263,7 @@ def evidence(picks, rows) -> list[dict]:
             "availability": r.get("availability"), "rating": p.get("rating"),
             "age_range": row["age_range"] or "not listed", "safety_warnings": p.get("safety_warnings"),
             "features": p.get("features_snippet"), "note": r.get("note"),
+            "live_snippet": snippets.get(r.get("live_url")) if r.get("live_url") else None,
         })
     return out
 
@@ -273,7 +275,7 @@ def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict
         "request": state.get("transcript", ""),
         "intent": state.get("intent"),
         "constraints": {k: v for k, v in (state.get("constraints") or {}).items() if v not in (None, [], False)},
-        "products": evidence(picks, rows),
+        "products": evidence(picks, rows, state.get("web_results")),
         "left_out": left_out,
     }
     if revising:

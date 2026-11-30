@@ -22,9 +22,14 @@ You receive the user's transcript, the Router's intent, and the extracted constr
   type first, then theme or audience. Things the user wants confirmed about the product are not search terms;
   the evidence or a web lookup checks them, so leave them out of the query. Drop prices, ages, and filler words
   (filters handle those).
-- `use_web`: true ONLY if the user wants current/latest price, deals, availability or stock, or names a product the
-  catalog (from 2020) is unlikely to have. Otherwise false: prefer the catalog for product facts.
-- `web_query`: if `use_web`, a short web search string ("Monopoly Classic board game price"); else null.
+- `use_web`: true if the user wants current/latest price, deals, availability or stock; names a product the
+  catalog (from 2020) is unlikely to have; asks for a fact about a product that the catalog may not contain; or
+  explicitly asks for a web search. Otherwise false: prefer the catalog for product facts. The catalog has, per
+  product: title, brand, price, rating, age range, listing warnings, and a short features excerpt.
+- `web_reason`: if `use_web`, why: `current_info`, `product_info` (a product fact the catalog may lack), or
+  `user_requested`; else null.
+- `web_query`: if `use_web`, a short web search string. For `product_info`, just the fact to look up (it is added
+  to each product's name). Else null.
 - `comparison_criteria`: 3-5 fields the answer should compare, chosen from: "price", "rating", "age_range",
   "num_players", "safety_warnings", "availability", "brand", "features". Include "age_range" and
   "safety_warnings" whenever a child's age is given, and "availability" whenever `use_web` is true.

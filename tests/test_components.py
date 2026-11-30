@@ -220,3 +220,20 @@ def test_mcp_server_down_is_reported_not_raised(monkeypatch):
     s = run_agent("Recommend a card game for family night.")
     assert any("MCP server unavailable" in e for e in s["errors"])
     assert s["final_answer"] and s["comparison_table"] == []
+
+
+def test_web_lookup_is_about_price_or_the_requested_fact():
+    from agent.nodes.retriever import _lookup_query
+    p = {"title": "LEGO Classic Creative Suitcase 10713 Building Kit (213 Pieces)", "brand": "LEGO"}
+    assert _lookup_query(p).endswith(" price")
+    q = _lookup_query(p, "BPA-free")
+    assert q.startswith("LEGO Classic") and q.endswith(" BPA-free") and "price" not in q
+
+
+def test_evidence_carries_the_matched_live_listing_text():
+    from agent.nodes.answerer import build_table, evidence
+    rec = {"doc_id": "d1", "title": "Toy", "live_url": "https://www.walmart.com/ip/1", "chosen_price": 5.0,
+           "price_source": "catalog"}
+    rows, _ = build_table([(rec, {"doc_id": "d1"})])
+    ev = evidence([(rec, {"doc_id": "d1"})], rows, [{"url": "https://www.walmart.com/ip/1", "snippet": "BPA free"}])
+    assert ev[0]["live_snippet"] == "BPA free" and ev[0]["doc_id"] == "d1"

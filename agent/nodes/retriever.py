@@ -14,12 +14,15 @@ from contracts.state import AgentState, log_step
 from contracts.tool_schemas import RagSearchInput, RagSearchOutput, WebSearchInput, WebSearchOutput
 
 
-def _lookup_query(product: dict) -> str:
-    """'<brand> <short title> price'. Catalog titles are long marketing strings, so keep the head."""
+def _lookup_query(product: dict, about: str = "price") -> str:
+    """'<brand> <short title> <about>'. Catalog titles are long marketing strings, so keep the head.
+
+    `about` is "price" for current price/stock, or the product fact the Planner wants checked.
+    """
     brand = product.get("brand") or ""
     title = short_title(product["title"])
     prefix = "" if not brand or title.lower().startswith(brand.lower()) else brand + " "
-    return f"{prefix}{title} price"
+    return f"{prefix}{title} {about}"
 
 
 async def retriever_node(state: AgentState) -> dict:
@@ -70,7 +73,11 @@ async def retriever_node(state: AgentState) -> dict:
     web_queries: list[str] = []
     if plan.get("use_web"):
         if rag_results:
-            web_queries = [_lookup_query(p) for p in rag_results[: cfg.WEB_LOOKUPS_PER_RUN]]
+            # Current price/stock → '<product> price'; a product fact the catalog may lack → '<product> <fact>'.
+            c = state.get("constraints") or {}
+            wants_price = bool(c.get("wants_current_info")) or state.get("intent") == "price_check"
+            about = "price" if wants_price or not plan.get("web_query") else plan["web_query"]
+            web_queries = [_lookup_query(p, about) for p in rag_results[: cfg.WEB_LOOKUPS_PER_RUN]]
         else:
             web_queries = [plan.get("web_query") or plan.get("rag_query", "")]
     elif plan.get("use_rag", True) and not rag_results:

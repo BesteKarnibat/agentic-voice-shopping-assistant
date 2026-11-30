@@ -174,7 +174,7 @@ def no_match_candidates(state: AgentState) -> list[dict]:
         return []
     picks, _, _ = select_products(state)
     rows, _ = build_table(picks)
-    return evidence(picks, rows)
+    return evidence(picks, rows, state.get("web_results"))
 
 
 def llm_review(state: AgentState, candidates: list[dict] | None = None) -> tuple[CriticReview, dict]:
@@ -186,7 +186,7 @@ def llm_review(state: AgentState, candidates: list[dict] | None = None) -> tuple
     payload = {
         "request": state.get("transcript", ""),
         "constraints": {k: v for k, v in (state.get("constraints") or {}).items() if v not in (None, [], False)},
-        "evidence": evidence(picks, rows),
+        "evidence": evidence(picks, rows, state.get("web_results")),
         "answer": state.get("final_answer", ""),
         "spoken_summary": state.get("spoken_summary", ""),
     }

@@ -78,11 +78,16 @@ def spoken_ok(s: dict) -> bool | None:
 
 
 def tool_selection_ok(s: dict) -> bool | None:
-    """The Planner uses web.search exactly when the request asks for current price / stock (Planner rule)."""
+    """Planner rule: web.search whenever current price / stock is asked for; otherwise only with a stated reason
+    (a product fact the catalog may lack, or the user asked for a web search), logged by the Planner."""
     plan = s.get("plan")
     if not plan:
         return None
-    return bool(plan.get("use_web")) == bool((s.get("constraints") or {}).get("wants_current_info"))
+    wants_live = bool((s.get("constraints") or {}).get("wants_current_info"))
+    if not plan.get("use_web"):
+        return not wants_live
+    reasons = [(e.get("details") or {}).get("web_reason") for e in s.get("step_log") or [] if e.get("node") == "planner"]
+    return wants_live or any(r in ("product_info", "user_requested") for r in reasons)
 
 
 def safety_routing_ok(s: dict) -> bool | None:

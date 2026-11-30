@@ -64,7 +64,8 @@ tells the user nothing matched instead of listing unrelated products.
   about one product's live price, stock, or price conflict also ends with that product's markers.
 - Mention a rating only if the product's `rating` is not null. If no product has a rating, don't mention ratings
   at all.
-- Every fact about a product must come from that product's evidence and carry its markers. Use only the markers
+- Every fact about a product must come from that product's evidence (including `live_snippet`, the text of its
+  matched live listing, cited with its live marker and attributed to that store) and carry its markers. Use only the markers
   given. If a field is missing (null), say it isn't listed or leave it out. Never estimate it.
 - If the request gives a child's age and a product's `age_range` is "not listed", say so on that product's line
   ("age range not listed"). Never guess an age from the product type.

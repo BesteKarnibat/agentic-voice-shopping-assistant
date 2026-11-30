@@ -5,7 +5,7 @@ Built from the contract types in contracts/state.py, not new contracts.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -48,5 +48,8 @@ class PlannerDraft(BaseModel):
     rag_query: str = Field(..., description="Short semantic search text for the private catalog.")
     use_web: bool = Field(..., description="True only for current/latest price, availability, or missing catalog data.")
     web_query: Optional[str] = None
+    web_reason: Optional[Literal["current_info", "product_info", "user_requested"]] = Field(
+        None, description="Why web.search is used: current price/stock, a product fact the catalog may not have, "
+                          "or the user asked for a web search. Null when use_web is false.")
     comparison_criteria: list[str] = Field(default_factory=list)
     reasoning: str
