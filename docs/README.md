@@ -12,8 +12,8 @@ sections, replace every `TODO`, and delete guidance comments (`<!-- ... -->`) wh
 |-----------------|------|-------|--------|--------|
 | Data preprocessing and indexing | [components/data-rag.md](components/data-rag.md) | Akshaj | `feature/rag` | final |
 | MCP server / tool schemas | [components/mcp.md](components/mcp.md) | Juan | `feature/mcp` | draft |
-| LangGraph architecture | [components/langgraph.md](components/langgraph.md) | Devanshu | `feature/graph` | draft |
-| Setup, `.env.example`, run/build scripts | [components/setup.md](components/setup.md) | Devanshu | `feature/graph` | todo |
+| LangGraph architecture | [components/langgraph.md](components/langgraph.md) | Devanshu | `docs/langgraph-setup` | done |
+| Setup, `.env.example`, run/build scripts | [setup.md](setup.md) | Devanshu | `docs/langgraph-setup` | done |
 | Voice and UI usage | [components/voice-ui.md](components/voice-ui.md) | Alekhya | `feature/ui` | todo |
 | Safety considerations | [components/safety.md](components/safety.md) | Beste | `feature/eval` | done |
 | Evaluation methodology | [components/evaluation.md](components/evaluation.md) | Beste | `feature/eval` | done |
