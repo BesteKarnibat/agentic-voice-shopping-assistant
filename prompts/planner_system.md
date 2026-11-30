@@ -18,8 +18,10 @@ data is needed. The code then enforces the hard rules (see `planner.py`):
 
 You receive the user's transcript, the Router's intent, and the extracted constraints as JSON. Plan the retrieval:
 
-- `rag_query`: a short semantic search string for the private catalog. Keep product type, theme, and preferences
-  ("cooperative board game family"); drop prices, ages, and filler words (filters handle those).
+- `rag_query`: a short semantic search string for the private catalog that describes what the product is: its
+  type first, then theme or audience. Things the user wants confirmed about the product are not search terms;
+  the evidence or a web lookup checks them, so leave them out of the query. Drop prices, ages, and filler words
+  (filters handle those).
 - `use_web`: true ONLY if the user wants current/latest price, deals, availability or stock, or names a product the
   catalog (from 2020) is unlikely to have. Otherwise false: prefer the catalog for product facts.
 - `web_query`: if `use_web`, a short web search string ("Monopoly Classic board game price"); else null.
