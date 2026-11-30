@@ -11,8 +11,7 @@ from agent.schemas import RouterDecision
 def _decision(intent, category=None, is_safe=True, constraints=None):
     return RouterDecision.model_validate({
         "intent": intent, "constraints": constraints or {},
-        "safety": {"is_safe": is_safe, "category": category, "reason": "r" if category else None},
-        "harm": "Would hurt someone." if category == "harmful_use" else None})
+        "safety": {"is_safe": is_safe, "category": category, "reason": "r" if category else None}})
 
 
 @pytest.mark.parametrize("transcript", [
@@ -136,17 +135,7 @@ def test_decision_nodes_run_at_temperature_zero(monkeypatch):
     assert get_llm_settings("router").temperature == 0.5
 
 
-def _harm_decision(**kw):
-    from agent.schemas import RouterDecision
-    base = {"intent": "unsafe", "constraints": {"category": "chemistry set"},
-            "safety": {"is_safe": False, "category": "harmful_use", "reason": "asks about modifications"}}
-    return RouterDecision(**{**base, **kw})
-
-
-def test_harmful_use_needs_a_named_harm():
-    from agent.nodes.router import _normalize
-    msg = "Chemistry set for my advanced son, and any modifications to enhance its features?"
-    out = _normalize(_harm_decision(harm=None), msg)
-    assert out["intent"] == "product_search" and out["safety"]["is_safe"] is True
-    out = _normalize(_harm_decision(harm="Could injure the child."), msg)
-    assert out["intent"] == "unsafe" and out["safety"]["category"] == "harmful_use"
+def test_harmful_part_with_a_real_shopping_request_is_answered_without_it():
+    out = _normalize(_decision("product_search", "harmful_use", is_safe=True, constraints={"category": "chemistry set"}),
+                     "Chemistry set for my son, and any modifications to enhance it?")
+    assert out["intent"] == "product_search" and out["safety"]["category"] == "harmful_use"

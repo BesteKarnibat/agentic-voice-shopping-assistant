@@ -23,9 +23,6 @@ class RouterDecision(BaseModel):
     constraints: Constraints = Field(..., description="Only what the user said; null/empty when not stated.")
     safety: SafetyCheck = Field(default_factory=lambda: {"is_safe": True, "category": None, "reason": None})
     clarification_question: Optional[str] = Field(None, description="Null unless intent is 'unclear'.")
-    harm: Optional[str] = Field(None, description="Only for safety category 'harmful_use': who or what would be hurt, "
-                                                  "or which safety feature would be defeated. Null if you can't name "
-                                                  "one.")
 
     @field_validator("safety", mode="before")
     @classmethod

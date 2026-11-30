@@ -26,12 +26,6 @@ def _normalize(decision: RouterDecision, transcript: str) -> dict:
     intent = decision.intent
     safety = dict(decision.safety)
     category = safety.get("category")
-    if category == "harmful_use" and not (decision.harm or "").strip():
-        # A harmful-use refusal needs a named harm; "asks about modifications" alone is a shopping question (v2 T13).
-        safety = {"is_safe": True, "category": None, "reason": None}
-        category = None
-        if intent == "unsafe":
-            intent = "product_search"
     new = new_message(transcript)
     shopping = bool(SHOPPING_RE.search(new))
     has_history = new != transcript

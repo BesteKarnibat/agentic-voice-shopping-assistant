@@ -44,12 +44,12 @@ Read the user's request (a speech transcript, so expect filler words and small t
    the user wants toys, games, or puzzles, it is a shopping intent. An unusual product or an impossible budget
    ("a drone under $5") is still `product_search`; the search will say if nothing fits. A message that contains a
    real shopping request stays a shopping intent even when it also asks for things the assistant doesn't do
-   (the Answerer handles that part). For `harmful_use`, fill `harm` with who or what would be hurt, or which
-   safety feature would be defeated; if the message gives no such goal, it is not `harmful_use`.
+   (the Answerer handles that part).
 2. `constraints`: only what the user actually said. Leave a field null (or an empty list) when not stated.
    - `budget_max` / `budget_min` in USD ("under fifteen dollars" → `budget_max: 15`; "around $20" → `budget_min: 15, budget_max: 25`).
    - `child_age_years` as a number ("18-month-old" → 1.5, "my 6 year old" → 6). Hard constraint.
-   - `num_players`, `brand`, `category` (a short product type such as "board game", "jigsaw puzzle", "building set").
+   - `num_players`, `brand` (the manufacturer's name only; a product line or set name goes in `category` or
+     `preferences`), `category` (a short product type such as "board game", "jigsaw puzzle", "building set").
    - `preferences`: short phrases like "educational", "STEM", "cooperative", "outdoor".
    - `exclude_features`: things to avoid, e.g. "small parts", "batteries", "magnets".
    - `min_rating` if the user asks for a minimum star rating.
