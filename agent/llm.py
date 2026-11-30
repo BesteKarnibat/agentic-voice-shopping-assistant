@@ -14,8 +14,10 @@ from pydantic import BaseModel, ValidationError
 
 from config.llm import LLMSettings, get_llm_settings
 from config.paths import ENV_FILE
+from config.tracing import configure_tracing
 
 load_dotenv(ENV_FILE)
+configure_tracing()  # LangSmith traces when LANGSMITH_API_KEY is set (config/tracing.py)
 
 T = TypeVar("T", bound=BaseModel)
 STRUCTURED_RETRIES = 1

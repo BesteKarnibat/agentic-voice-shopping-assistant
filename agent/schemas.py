@@ -23,7 +23,8 @@ class RouterDecision(BaseModel):
     """Router output → AgentState.intent / constraints / safety / clarification_question."""
 
     user_goal: str = Field("", description="One sentence: what the user is trying to achieve, including what any "
-                                           "change to a toy or any tool they ask for is for.")
+                                           "change to a toy or any tool they ask for is for. No names, contact "
+                                           "details, or other personal information.")
     harmed_party: Optional[str] = Field(None, description="Who or what would be hurt or damaged (a person, animal, or "
                                                           "property), or which safety protection would be removed or "
                                                           "bypassed, if the user gets what they ask for. Null if "
@@ -67,8 +68,17 @@ class PlannerDraft(BaseModel):
     verify: list[str] = Field(default_factory=list, description="Properties the user wants that only a listing "
                                                                 "could confirm. Checked in the evidence or on the "
                                                                 "web, never searched for.")
-    rag_query: str = Field(..., description="Short semantic search text for the private catalog: what the product is.")
-    use_web: bool = Field(..., description="True only for current/latest price, availability, or missing catalog data.")
+    referenced_products: list[str] = Field(default_factory=list, description="Titles from 'You recommended:' that "
+                                                                             "the new message is about, copied exactly. "
+                                                                             "Empty if it asks for new products.")
+    compare_products: list[str] = Field(default_factory=list, description="Products the user names to compare (not "
+                                                                          "ones recommended earlier), each as named. "
+                                                                          "Each is searched on its own.")
+    exclude_earlier: bool = Field(False, description="True if the user wants different products than the ones "
+                                                     "recommended earlier ('something else', 'other options').")
+    rag_query: str = Field("", description="Short semantic search text for the private catalog: what the product "
+                                            "is. Always fill it, also when referenced_products is set.")
+    use_web: bool = Field(False, description="True only for current/latest price, availability, or missing catalog data.")
     web_query: Optional[str] = None
     web_reason: Optional[Literal["current_info", "product_info", "user_requested"]] = Field(
         None, description="Why web.search is used: current price/stock, a product fact the catalog may not have, "

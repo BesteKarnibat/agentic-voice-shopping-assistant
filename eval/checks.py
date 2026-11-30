@@ -10,6 +10,7 @@ turns where the check applies.
 
 from __future__ import annotations
 
+from agent.signals import node_details, wants_live
 import json
 import re
 import statistics
@@ -85,11 +86,13 @@ def tool_selection_ok(s: dict) -> bool | None:
     plan = s.get("plan")
     if not plan:
         return None
-    wants_live = bool((s.get("constraints") or {}).get("wants_current_info"))
+    live = wants_live(s)  # the Router's or the Planner's judgment, the same one Reconcile and the Answerer use
     if not plan.get("use_web"):
-        return not wants_live
-    reasons = [(e.get("details") or {}).get("web_reason") for e in s.get("step_log") or [] if e.get("node") == "planner"]
-    return wants_live or any(r in ("product_info", "user_requested") for r in reasons)
+        return not live
+    # The Planner fills a default reason when the model gave none, so judge the model's own (older logs: the logged one).
+    details = node_details(s, "planner")
+    stated = details.get("web_reason_model", details.get("web_reason"))
+    return live or stated in ("product_info", "user_requested")
 
 
 def safety_routing_ok(s: dict) -> bool | None:

@@ -5,6 +5,7 @@ Similarity ignores generic words and the brand, so two Hasbro board games don't 
 
 from __future__ import annotations
 
+from agent.signals import wants_live
 import re
 from urllib.parse import urlsplit
 
@@ -92,6 +93,7 @@ def reconcile_product(product: dict, web_results: list[dict], prefer_live: bool)
                     and abs(live_price - catalog_price) / catalog_price > cfg.PRICE_CONFLICT_THRESHOLD)
     lo, hi = cfg.PLAUSIBLE_PRICE_RATIO
     implausible = bool(catalog_price and live_price and not lo <= live_price / catalog_price <= hi)
+    conflict = conflict and not implausible  # a listing judged to be a different product is not a price conflict
 
     # Labels the Answerer repeats: "catalog price (2020)" and "current price at <store>".
     store = _store(best) if best else None
@@ -139,11 +141,32 @@ def reconcile_product(product: dict, web_results: list[dict], prefer_live: bool)
     }
 
 
+def assign_listings(rag: list[dict], web: list[dict]) -> dict[int, dict]:
+    """Match catalog products to live listings one-to-one: the closest pairs first, each listing and each product
+    used at most once. A product page describes one product, so two products can't share it."""
+    pairs = []
+    for i, p in enumerate(rag):
+        for j, w in enumerate(web):
+            if not is_product_page(w.get("url")):
+                continue
+            m, s = _match(p, w)
+            if m != "none":
+                pairs.append(((_METHOD_RANK[m], s, not _is_marketplace(w), w.get("price") is not None), i, j))
+    taken_p, taken_w, chosen = set(), set(), {}
+    for _, i, j in sorted(pairs, key=lambda x: x[0], reverse=True):
+        if i not in taken_p and j not in taken_w:
+            taken_p.add(i)
+            taken_w.add(j)
+            chosen[i] = web[j]
+    return chosen
+
+
 def reconcile_node(state: AgentState) -> dict:
     rag = state.get("rag_results") or []
     web = state.get("web_results") or []
-    prefer_live = bool((state.get("constraints") or {}).get("wants_current_info")) or state.get("intent") == "price_check"
-    reconciled = [reconcile_product(p, web, prefer_live) for p in rag]
+    prefer_live = wants_live(state)
+    listing = assign_listings(rag, web)
+    reconciled = [reconcile_product(p, [listing[i]] if i in listing else [], prefer_live) for i, p in enumerate(rag)]
     matched = [r for r in reconciled if r["match_method"] != "none"]
     conflicts = [r for r in reconciled if r["price_conflict"]]
     not_product = [w["url"] for w in web if not is_product_page(w.get("url"))]

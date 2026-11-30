@@ -148,7 +148,7 @@ def test_judgment_nodes_get_stronger_defaults_on_openai_only(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     assert get_llm_settings("router").model == "gpt-4.1"
-    assert get_llm_settings("critic").model == "gpt-4.1-mini"
+    assert get_llm_settings("critic").model == "gpt-4.1"
     assert get_llm_settings("answerer").model == "gpt-4o-mini"
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     assert get_llm_settings("router").model == "claude-haiku-5-5"

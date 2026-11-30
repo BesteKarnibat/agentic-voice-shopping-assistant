@@ -19,6 +19,7 @@ EMPTY_TRANSCRIPT_QUESTION = "Sorry, I didn't catch that. What kind of toy or gam
 SHOPPING_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in SHOPPING_WORDS) + r")s?\b", re.I)
 
 
+CURRENT_INFO_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in CURRENT_INFO_KEYWORDS) + r")\b", re.I)
 FOLLOWUP_RE = re.compile(r"\b(" + "|".join(FOLLOWUP_WORDS) + r")\b", re.I)
 
 
@@ -59,7 +60,7 @@ def _normalize(decision: RouterDecision, transcript: str) -> dict:
     c["preferences"] = list(c.get("preferences") or [])
     c["exclude_features"] = list(c.get("exclude_features") or [])
     lowered = new.lower()  # an earlier "current price" must not turn on live search for every follow-up
-    c["wants_current_info"] = bool(c.get("wants_current_info")) or any(k in lowered for k in CURRENT_INFO_KEYWORDS)
+    c["wants_current_info"] = bool(c.get("wants_current_info")) or bool(CURRENT_INFO_RE.search(lowered))
     if c.get("budget_min") is not None and c.get("budget_max") is not None and c["budget_min"] > c["budget_max"]:
         c["budget_min"], c["budget_max"] = c["budget_max"], c["budget_min"]
 

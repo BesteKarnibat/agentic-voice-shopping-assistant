@@ -134,8 +134,14 @@ def test_llm_review_issues_must_quote_the_draft_and_skip_code_checked_facts():
     answer = "UNO is made from BPA-free plastic, ages 7 and up [1]."
     unsupported, safety, _, dropped = filter_review(review, answer, "")
     assert len(unsupported) == 1 and "BPA" in unsupported[0]
-    assert safety == []
-    assert [d["why"] for d in dropped] == ["quote not found in the draft", "code-checked fact"]
+    # Ages are kept since v2h review: code checks the products' data, not what a sentence claims about them.
+    assert len(safety) == 1 and "6-year-old" in safety[0]
+    assert [d["why"] for d in dropped] == ["quote not found in the draft"]
+    marker = CriticReview(issues=[{"kind": "unsupported_claim", "quote": "ages 7 and up", "problem": "Wrong marker."}])
+    assert filter_review(marker, answer, "")[3][0]["why"] == "code-checked fact"
+    silent = CriticReview(issues=[{"kind": "unsupported_claim", "quote": "The listing does not mention a recall",
+                                   "problem": "Absence of a recall is not supported."}])
+    assert filter_review(silent, "The listing does not mention a recall [1].", "")[0] == []
 
 
 def test_llm_answer_without_markers_falls_back_to_cited_template(monkeypatch):
@@ -146,7 +152,11 @@ def test_llm_answer_without_markers_falls_back_to_cited_template(monkeypatch):
     monkeypatch.setattr(ans, "get_llm_settings", lambda node: Settings())
     # names no product, so code can't place markers: the cited template replaces it
     monkeypatch.setattr(ans, "llm_answer", lambda *a: ("A great pick with no markers.", "Spoken.", {}))
+    # with rewrites left, the uncited draft goes back through the Critic (its citation check rejects it)
     s = ans.answerer_node(_state([GAME]))
+    assert s["step_log"][0]["details"]["source"].startswith("llm (no citation markers")
+    # on the last rewrite, the cited template replaces it
+    s = ans.answerer_node({**_state([GAME]), "revision_count": 2})
     assert "[1]" in s["final_answer"]
     assert s["step_log"][0]["details"]["source"].startswith("template")
 
@@ -413,6 +423,10 @@ def test_critic_sends_back_an_answer_that_ignores_other_requests(monkeypatch):
     assert unsupported and "won't do it" in unsupported[0] and not dropped
     unsupported, _, _, dropped = filter_review(review, "Here are kits [1].", "", other_requests=[])
     assert not unsupported and dropped[0]["why"] == "the Answerer listed no other requests"
+    # v2f latency: once the Answerer wrote its reply, the unquotable claim must not trigger a rewrite loop
+    unsupported, _, _, dropped = filter_review(review, "I can't confirm details. Here are kits [1].", "",
+                                               other_requests=["confirm my details"], replied=True)
+    assert not unsupported and dropped[0]["why"] == "the answer opens with a reply to the other requests"
 
 
 def test_answerer_reads_other_requests_from_the_router_step():
@@ -439,3 +453,132 @@ def test_baby_toy_is_left_out_for_an_older_child():
     s = _run(_state([baby, GAME], child_age_years=9))
     assert [r["doc_id"] for r in s["comparison_table"]] == ["d-game"]
     assert "for ages up to 3" in s["final_answer"]
+
+
+def test_markers_go_to_the_right_product_when_titles_share_a_start():
+    from agent.nodes.answerer import place_markers
+    rows = [{"title": "Melissa & Doug Sunny Patch Giddy Buggy Bug House Toy", "citation_markers": ["[1]", "[2]"]},
+            {"title": "Melissa & Doug Sunny Patch Spark Shark Toss and Catch", "citation_markers": ["[3]", "[4]"]}]
+    answer = ("- Melissa & Doug Sunny Patch Giddy Buggy Bug: $15.99 at walmart.com.\n"
+              "- Melissa & Doug Sunny Patch Spark Shark Toss: $20.00 at walmart.com.")
+    out, _ = place_markers(answer, rows)
+    first, second = out.splitlines()
+    assert first.endswith("[1][2]") and second.endswith("[3][4]")
+
+
+def test_answer_ends_with_one_question():
+    from agent.nodes.answerer import PRICE_NOTE, PRICE_NOTE_NO_LIVE, end_with
+    ans = "Here are three toys.\nBug House, $8.62 catalog price (2020). [1]\nWant the cheapest one?"
+    assert end_with(ans, PRICE_NOTE).splitlines()[-2:] == ["Bug House, $8.62 catalog price (2020). [1]", PRICE_NOTE]
+    assert "Want the cheapest one?" in end_with(ans, PRICE_NOTE_NO_LIVE)  # a statement keeps the model's question
+
+
+def test_markers_with_a_title_that_is_the_start_of_another():
+    from agent.nodes.answerer import place_markers
+    rows = [{"title": "LEGO Classic", "citation_markers": ["[1]"]},
+            {"title": "LEGO Classic Bricks Box", "citation_markers": ["[2]"]}]
+    out, _ = place_markers("The LEGO Classic Bricks Box has 500 pieces. The LEGO Classic is small.", rows)
+    assert "500 pieces. [2]" in out and out.endswith("small. [1]")
+
+
+def test_one_closing_question_even_after_code_notes():
+    from agent.nodes.answerer import PRICE_NOTE, WARNING_NOTE, end_with
+    ans = f"Kit, $9 catalog price (2020). [1]\nWant me to check current prices?\n{WARNING_NOTE}"
+    out = end_with(ans, PRICE_NOTE)
+    assert "Want me to check current prices?" not in out and out.endswith(WARNING_NOTE + "\n" + PRICE_NOTE)
+
+
+def test_a_rejected_draft_is_replaced_by_the_cited_template():
+    from agent.graph import finalize_node
+    state = {"critic": {"approved": False, "feedback": "x"}, "revision_count": 3, "constraints": {},
+             "final_answer": "Here are two cooperative games ... [1]",
+             "reconciled": [{"doc_id": "d1", "title": "Kingdom Builder Expansion", "chosen_price": 19.87,
+                             "price_source": "catalog"}],
+             "rag_results": [{"doc_id": "d1", "min_age_years": 8}], "step_log": []}
+    out = finalize_node(state)
+    assert "cooperative" not in out["final_answer"] and "Kingdom Builder Expansion" in out["final_answer"]
+    assert "[1]" in out["final_answer"] and out["citations"][0]["doc_id"] == "d1"
+    assert out["step_log"][0]["details"]["rejected_draft"].startswith("Here are two cooperative")
+
+
+def test_unmatched_web_results_become_citable_sources():
+    from agent.nodes.answerer import web_sources
+    state = {"reconciled": [{"doc_id": "d1", "live_url": "https://walmart.com/ip/1"}],
+             "web_results": [{"url": "https://walmart.com/ip/1", "title": "matched"},
+                             {"url": "https://cpsc.gov/recall/rock-n-play", "title": "Recall notice",
+                              "source_domain": "cpsc.gov", "snippet": "Fisher-Price recalls Rock 'n Play"}]}
+    cits, ev = web_sources(state, [{"marker": "[1]", "url": None}, {"marker": "[2]", "url": "https://walmart.com/ip/1"}])
+    assert [c["marker"] for c in cits] == ["[3]"] and cits[0]["url"].startswith("https://cpsc.gov")
+    assert ev[0]["site"] == "cpsc.gov" and "recalls" in ev[0]["snippet"]
+
+
+def test_spoken_note_only_for_a_catalog_price():
+    from agent.nodes.answerer import clean_spoken
+    rows = [{"price": 114.03, "price_source": "web"}, {"price": 9.99, "price_source": "catalog"}]
+    assert "2020" not in clean_spoken("The slide is $114.03 at Walmart right now.", False, rows=rows)
+    assert "2020" in clean_spoken("The tea set is $9.99.", False, rows=rows)
+
+
+def test_markers_by_price_label_and_plain_text():
+    from agent.nodes.answerer import place_markers, plain_text
+    rows = [{"title": "SainSmart Jr. Remote Control Dinosaur Robot", "price": 16.0, "price_source": "catalog",
+             "citation_markers": ["[3]"]}]
+    out, placed = place_markers("Robot dino toy, $16.00 catalog price (2020).", rows)
+    assert out.endswith("[3]") and placed == 1
+    assert plain_text("**UNO** - $5 [1]\n## Picks") == "UNO - $5 [1]\nPicks"
+
+
+def test_web_only_markers_are_renumbered_and_no_match_fallback():
+    from agent.graph import finalize_node
+    from agent.nodes.answerer import renumber
+    text, cits = renumber("Recalled in 2019 [4].", [{"marker": "[4]", "source_type": "web", "url": "u", "doc_id": None,
+                                                     "title": "t"}])
+    assert text == "Recalled in 2019 [1]." and cits[0]["marker"] == "[1]"
+    state = {"critic": {"approved": False}, "revision_count": 3, "constraints": {"category": "playhouse"},
+             "reconciled": [{"doc_id": "d1", "title": "Blue Rabbit Slide", "chosen_price": 114.0}],
+             "rag_results": [{"doc_id": "d1"}],
+             "step_log": [{"node": "answerer", "details": {"no_match": True}}]}
+    out = finalize_node(state)
+    assert "couldn't find a playhouse" in out["final_answer"] and out["comparison_table"] == []
+
+
+def test_critic_ignores_the_users_own_amount_and_code_notes():
+    from agent.nodes.critic import CriticReview, code_checks, filter_review
+    from agent.nodes.answerer import WARNING_NOTE
+    state = {"transcript": "a game for around $30", "constraints": {"budget_min": 25, "budget_max": 35},
+             "final_answer": "A game within your budget of around $30: Dice Game, $19.99 catalog price (2020) [1]",
+             "reconciled": [{"doc_id": "d1", "catalog_price": 19.99, "chosen_price": 19.99}],
+             "rag_results": [{"doc_id": "d1"}], "comparison_table": [], "citations": []}
+    assert not any("$30" in u for u in code_checks(state)["unsupported_claims"])
+    note = CriticReview(issues=[{"kind": "unsupported_claim", "quote": WARNING_NOTE, "problem": "[1] has no warnings."}])
+    assert filter_review(note, "Kit [1].\n" + WARNING_NOTE, "")[3][0]["why"] == "a line the code adds, not a claim"
+
+
+def test_fallback_uses_every_round_of_the_turn():
+    from agent.graph import finalize_node
+    base = {"critic": {"approved": False}, "revision_count": 3, "constraints": {"category": "jigsaw puzzle"},
+            "reconciled": [{"doc_id": "a", "title": "Expansion Pack", "chosen_price": 5.0},
+                           {"doc_id": "b", "title": "Base Game", "chosen_price": 9.0}],
+            "rag_results": [{"doc_id": "a"}, {"doc_id": "b"}]}
+    no_match_earlier = {**base, "step_log": [{"node": "answerer", "details": {"no_match": True}},
+                                             {"node": "answerer", "details": {"no_match": False}}]}
+    assert finalize_node(no_match_earlier)["comparison_table"] == []
+    dropped_earlier = {**base, "step_log": [{"node": "answerer", "details": {"dropped": ["a"]}},
+                                            {"node": "answerer", "details": {}}]}
+    assert [r["doc_id"] for r in finalize_node(dropped_earlier)["comparison_table"]] == ["b"]
+
+
+def test_spoken_code_notes_are_not_claims():
+    from agent.nodes.answerer import SPOKEN_PRICE_NOTE
+    from agent.nodes.critic import CriticReview, filter_review
+    review = CriticReview(issues=[{"kind": "unsupported_claim", "quote": SPOKEN_PRICE_NOTE, "problem": "x"}])
+    assert filter_review(review, "A [1].", "Top pick $5. " + SPOKEN_PRICE_NOTE)[3][0]["why"].startswith("a line the code")
+
+
+def test_web_source_prices_count_as_sources():
+    from agent.nodes.critic import code_checks
+    state = {"transcript": "Monopoly classic price", "constraints": {},
+             "final_answer": "Monopoly Classic is $13.71 at walmart.com [4].", "reconciled": [], "rag_results": [],
+             "comparison_table": [], "citations": [],
+             "step_log": [{"node": "answerer", "details": {"web_sources": [{"marker": "[4]", "price": 13.71}]}}]}
+    assert not any("13.71" in u for u in code_checks(state)["unsupported_claims"])

@@ -11,6 +11,7 @@ passed to the LLM.
 
 from __future__ import annotations
 
+from agent.signals import about_earlier_picks, node_details, wants_live
 import json
 import re
 from urllib.parse import urlsplit
@@ -20,9 +21,9 @@ from pydantic import BaseModel, Field
 from agent.llm import invoke_structured
 from agent.nodes.reconcile import short_title
 from agent.prompts import prompt_section, system_prompt_for
-from config.graph import SPOKEN_SUMMARY_MAX_WORDS, TOP_N_ANSWER
+from config.graph import SPOKEN_SUMMARY_MAX_WORDS, TOP_N_ANSWER, WEB_SOURCES_IN_ANSWER
 from config.llm import get_llm_settings
-from contracts.state import AgentState, Citation, ComparisonRow, log_step
+from contracts.state import MAX_CRITIC_REVISIONS, AgentState, Citation, ComparisonRow, log_step
 
 WARNING_NOTE = "Check the age grade and warnings on the package."
 SPOKEN_WARNING = "Please check the package warnings."
@@ -45,8 +46,9 @@ class AnswerDraft(BaseModel):
 
     other_requests_reply: str | None = Field(None, description=(
         "Only if the input lists other_requests: one sentence that names what you won't do (each item, in plain "
-        "words) and what the user can do instead. Not a refusal of the whole message (you are answering it), and "
-        "never say where to send personal information."))
+        "words) and, when there is one, what the user can do instead with what this answer gives them (the products and "
+        "links shown) or a route the guardrails name. Don't invent other people, places, or services. Not a refusal "
+        "of the whole message (you are answering it), so never a guardrails template."))
     answer: str = Field(..., description="On-screen answer with the given [n] citation markers after each fact.")
     # Optional: models sometimes omit it (v1b T22). The code then builds it, instead of discarding the answer.
     spoken_summary: str = Field("", description="At most 35 words, no citation markers, for text-to-speech.")
@@ -62,7 +64,7 @@ def age_range(p: dict) -> str | None:
         return None
     fmt = lambda x: f"{x:g}"  # noqa: E731
     if hi is None or hi >= 99:
-        return f"{fmt(lo)}+ years"
+        return f"{fmt(lo)}+ years" if lo is not None else None
     return f"{fmt(lo or 0)}-{fmt(hi)} years"
 
 
@@ -95,12 +97,35 @@ def price_note(state: AgentState, rows: list[ComparisonRow]) -> str | None:
     """Closing line when any shown price comes from the 2020 catalog."""
     if not any(r.get("price") is not None and r.get("price_source") == "catalog" for r in rows):
         return None
-    asked_live = bool((state.get("constraints") or {}).get("wants_current_info"))
-    return PRICE_NOTE_NO_LIVE if asked_live else PRICE_NOTE
+    return PRICE_NOTE_NO_LIVE if wants_live(state) else PRICE_NOTE
 
 
-def clean_spoken(text: str, needs_warning: bool, catalog_prices: bool = False) -> str:
+def end_with(answer: str, closing: str) -> str:
+    """Append the code's closing line. If that line asks a question, a closing question the model wrote on the
+    answer's last line is dropped, so the answer ends with one question, not two."""
+    lines = answer.rstrip().split("\n")
+    if closing.rstrip().endswith("?"):
+        code_notes = {AGE_NOTE, WARNING_NOTE}
+        last = len(lines) - 1
+        while last > 0 and lines[last].strip() in code_notes:  # notes the code appended before this line
+            last -= 1
+        if last > 0 and lines[last].strip().endswith("?") and not MARKER_RE.search(lines[last]):
+            del lines[last]
+    return "\n".join(lines).rstrip() + "\n" + closing
+
+
+def _says_catalog_price(text: str, rows) -> bool:
+    """True if the spoken text names a price that is shown as a 2020 catalog price (not a live one)."""
+    said = {round(float(x), 2) for x in re.findall(r"\$(\d+(?:\.\d{1,2})?)", text)}
+    return any(r.get("price_source") == "catalog" and r.get("price") is not None and round(r["price"], 2) in said
+               for r in rows)
+
+
+def clean_spoken(text: str, needs_warning: bool, catalog_prices: bool = False, rows=None) -> str:
     text = " ".join(MARKER_RE.sub("", text).split())
+    text = re.sub(r"\s+([.,!?])", r"\1", text)  # "$5.99 [1]." left "$5.99 ."
+    if rows is not None:  # only when the price it reads out is a catalog one: "$26.99 at Walmart right now" isn't
+        catalog_prices = _says_catalog_price(text, rows)
     if catalog_prices and "$" in text and "2020" not in text:
         budget = SPOKEN_SUMMARY_MAX_WORDS - len(SPOKEN_PRICE_NOTE.split()) - \
             (len(SPOKEN_WARNING.split()) if needs_warning and "warning" not in text.lower() else 0)
@@ -168,8 +193,9 @@ def select_products(state: AgentState) -> tuple[list[tuple[dict, dict]], list[st
         left_out.append(f"{unknown_names[0]} doesn't list an age range")
     elif unknown_names:
         left_out.append(f"{len(unknown_names)} matches don't list an age range, so I can't confirm they suit a child under 3")
-    in_stock_first = lambda rp: rp[0].get("availability") == "out_of_stock"  # noqa: E731  stable: keeps relevance order
-    picks = sorted(picks, key=in_stock_first)
+    if not about_earlier_picks(state):  # products the user already saw keep the order they were shown in
+        in_stock_first = lambda rp: rp[0].get("availability") == "out_of_stock"  # noqa: E731  stable sort
+        picks = sorted(picks, key=in_stock_first)
     return picks[:TOP_N_ANSWER], left_out, dropped
 
 
@@ -229,8 +255,9 @@ def template_answer(picks, rows, left_out, child_age=None) -> tuple[str, str]:
         line = f"{row['rank']}. {r['title']}: " + ", ".join(bits) + " " + "".join(row["citation_markers"])
         if p.get("safety_warnings"):
             line += f". Listing warnings: {'; '.join(p['safety_warnings'])}"
-        if r.get("note"):
-            line += f". {r['note']}"
+        note = (r.get("note") or "").replace(f"Price: {price_label(row)}.", "").replace(f"Price: {price_label(row)};", "").strip()
+        if note:
+            line += f". {note[0].upper()}{note[1:]}"
         lines.append(line)
     n = len(picks)
     answer = f"Here {'are' if n > 1 else 'is'} the top {n} option{'s' if n > 1 else ''}:\n" + "\n".join(lines)
@@ -279,22 +306,44 @@ def evidence(picks, rows, web_results=None) -> list[dict]:
     return out
 
 
+def web_sources(state: AgentState, citations: list[Citation]) -> tuple[list[Citation], list[dict]]:
+    """Live results that match no catalog product, as extra citations numbered after the products' markers, and the
+    evidence the LLMs read for them. Without these, web.search could never answer about a product the 2020 catalog
+    lacks or a recall: Reconcile only attaches web results to catalog products."""
+    taken = {c.get("url") for c in citations} | {r.get("live_url") for r in state.get("reconciled") or []}
+    cits: list[Citation] = []
+    ev: list[dict] = []
+    for w in state.get("web_results") or []:
+        if len(cits) >= WEB_SOURCES_IN_ANSWER:
+            break
+        if not w.get("url") or w["url"] in taken:
+            continue
+        taken.add(w["url"])
+        marker = f"[{len(citations) + len(cits) + 1}]"
+        cits.append({"marker": marker, "source_type": "web", "doc_id": None, "url": w["url"],
+                     "title": w.get("title") or w.get("source_domain") or w["url"]})
+        ev.append({"marker": marker, "title": w.get("title"), "site": w.get("source_domain"),
+                   "snippet": w.get("snippet"), "price": w.get("price"), "availability": w.get("availability")})
+    return cits, ev
+
+
 def router_other_requests(state: AgentState) -> list[str]:
     """What the Router found the user asked for besides toys (logged in its step; not a state field)."""
-    runs = [e for e in state.get("step_log") or [] if e.get("node") == "router"]
-    return list((runs[-1].get("details") or {}).get("other_requests") or []) if runs else []
+    return list(node_details(state, "router").get("other_requests") or [])
 
 
-def llm_answer(state: AgentState, picks, rows, left_out) -> tuple[str, str, dict]:
+def llm_answer(state: AgentState, picks, rows, left_out, web_ev=None) -> tuple[str, str, dict]:
     critic = state.get("critic") or {}
     revising = bool(state.get("revision_count")) and not critic.get("approved", True)
     payload = {
         "request": state.get("transcript", ""),
         "intent": state.get("intent"),
-        "constraints": {k: v for k, v in (state.get("constraints") or {}).items() if v not in (None, [], False)},
+        "constraints": {k: v for k, v in (state.get("constraints") or {}).items() if v not in (None, []) and v is not False},
         "products": evidence(picks, rows, state.get("web_results")),
         "left_out": left_out,
     }
+    if web_ev:
+        payload["web_sources"] = web_ev
     other = router_other_requests(state)
     if other:
         payload["other_requests"] = other
@@ -321,6 +370,19 @@ def put_first(answer: str, sentence: str | None) -> str:
     return f"{sentence}\n{answer}"
 
 
+def renumber(answer: str, citations: list[Citation]) -> tuple[str, list[Citation]]:
+    """Number the shown citations [1], [2], ... in order, and rewrite the answer's markers to match."""
+    mapping = {c["marker"]: f"[{i}]" for i, c in enumerate(citations, start=1)}
+    answer = MARKER_RE.sub(lambda m: mapping.get(m.group(0), m.group(0)), answer)
+    return answer, [{**c, "marker": mapping[c["marker"]]} for c in citations]
+
+
+def plain_text(answer: str) -> str:
+    """Remove markdown emphasis and heading marks: the answer is shown and read as plain text."""
+    answer = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), answer)
+    return re.sub(r"^#{1,6}\s+", "", answer, flags=re.M)
+
+
 def drop_filler(answer: str, left_out: list[str]) -> str:
     """Remove a 'left out nothing' line the model sometimes adds when nothing was left out."""
     return answer if left_out else FILLER_RE.sub("", answer).strip()
@@ -338,9 +400,18 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def _title_key(title: str) -> list[str]:
-    """First three words of the title's head, e.g. ['monopoly', 'fortnite', 'edition']."""
-    return _words(short_title(title, 6))[:3]
+def _title_keys(rows: list[ComparisonRow]) -> list[list[str]]:
+    """Each row's name key, without the leading words every shown title shares.
+
+    "Melissa & Doug Sunny Patch Giddy Buggy" and "Melissa & Doug Sunny Patch Spark Shark" both start with
+    "melissa doug sunny", so first-three-word keys can't tell them apart and one product's markers land on the
+    other's line. Dropping the shared start gives "giddy buggy bug" and "spark shark toss"."""
+    heads = [_words(short_title(r["title"], 10)) for r in rows]
+    shared = 0
+    if len(heads) > 1:
+        while all(len(h) > shared + 1 for h in heads) and len({h[shared] for h in heads}) == 1:
+            shared += 1
+    return [h[shared:shared + 3] or h[:3] for h in heads]
 
 
 def _names(words: list[str], key: list[str], mismatches: int) -> bool:
@@ -369,14 +440,20 @@ def place_markers(answer: str, rows: list[ComparisonRow]) -> tuple[str, int]:
     pieces = _SENTENCE_END.split(answer)
     seps = _SENTENCE_END.findall(answer)
     placed = 0
-    for row in rows:
-        key = _title_key(row["title"])
+    # Longest keys first, and a sentence already holding another product's markers is the last choice: "LEGO
+    # Classic" must not take the sentence about "LEGO Classic Bricks Box", and two identical titles take two lines.
+    order = sorted(zip(rows, _title_keys(rows)), key=lambda rk: -len(rk[1]))
+    for row, key in order:
         if not key or any(m in body_before for m in row["citation_markers"]):
             continue  # already cited in the text (outside an end-of-answer cluster)
         # Exact title words first; then, on lines with no marker yet, allow one differing word
         # (the LLM fixes catalog typos, e.g. "Small Wold Toys" -> "Small World Toys").
-        hit = next((i for i, piece in enumerate(pieces)
-                    if not LEFT_OUT_RE.search(piece) and _names(_words(piece), key, 0)), None)
+        named = [i for i, piece in enumerate(pieces) if not LEFT_OUT_RE.search(piece) and _names(_words(piece), key, 0)]
+        hit = next((i for i in named if not MARKER_RE.search(pieces[i])), named[0] if named else None)
+        if hit is None and row.get("price") is not None:  # the line quoting this product's own price label
+            label = price_label(row).lower()
+            hit = next((i for i, piece in enumerate(pieces) if label in piece.lower()
+                        and not LEFT_OUT_RE.search(piece) and not MARKER_RE.search(piece)), None)
         if hit is None and len(key) == 3:
             hit = next((i for i, piece in enumerate(pieces) if not MARKER_RE.search(piece)
                         and not LEFT_OUT_RE.search(piece) and _names(_words(piece), key, 1)), None)
@@ -409,6 +486,55 @@ def keep_cited(answer: str, picks, rows, citations):
 
 # ---------------------------------------------------------------- node
 
+def finish_answer(state: AgentState, picks, rows, answer: str, spoken: str, warn: bool,
+                  reply: str | None = None) -> tuple[str, str]:
+    """The code's part of every answer: age and warning notes, the other-requests reply first, the price line last,
+    and a clean spoken summary."""
+    if needs_age_note(state, picks) and "age range" not in answer.lower():
+        answer += "\n" + AGE_NOTE
+    if warn and WARNING_NOTE.lower() not in answer.lower():
+        answer += "\n" + WARNING_NOTE
+    answer = put_first(answer, reply)
+    note = price_note(state, rows)
+    if note and note.lower() not in answer.lower():
+        answer = end_with(answer, note)
+    return answer, clean_spoken(spoken, warn, rows=rows)
+
+
+def judged_no_catalog_match(state: AgentState) -> bool:
+    """True if any Answerer draft this turn found that no catalog product is what was asked for ("no match", or an
+    answer from live web sources only)."""
+    return any((e.get("details") or {}).get("no_match")
+               or str((e.get("details") or {}).get("source", "")).startswith(("llm (web sources only)", "no match"))
+               for e in state.get("step_log") or [] if e.get("node") == "answerer")
+
+
+def template_fallback(state: AgentState) -> dict:
+    """The answer to show when the Critic rejected every draft: the cited template, built from the products the
+    Critic did not flag. It states only facts copied from the evidence, so nothing the Critic rejected ships."""
+    runs = [e.get("details") or {} for e in state.get("step_log") or [] if e.get("node") == "answerer"]
+    last = runs[-1] if runs else {}
+    reply = last.get("other_requests_reply")
+    # If any draft this turn judged that no catalog product is what was asked for, showing catalog products now
+    # would answer a different question: say nothing matched.
+    if judged_no_catalog_match(state):
+        category = (state.get("constraints") or {}).get("category") or "product like that"
+        answer = put_first(NO_MATCH_ANSWER.format(category=category), reply)
+        return {"draft_answer": answer, "final_answer": answer, "spoken_summary": NO_MATCH_SPOKEN.format(category=category),
+                "comparison_table": [], "citations": []}
+    picks, left_out, _ = select_products(state)
+    dropped = {d for r in runs for d in r.get("dropped") or []}  # flagged by the Critic in any round, not just the last
+    picks = [(r, p) for r, p in picks if r["doc_id"] not in dropped]
+    if state.get("intent") == "product_question":  # a question about one product: show that product only
+        picks = picks[:1]
+    rows, citations = build_table(picks)
+    child_age = (state.get("constraints") or {}).get("child_age_years")
+    answer, spoken = template_answer(picks, rows, left_out, child_age)
+    answer, spoken = finish_answer(state, picks, rows, answer, spoken, needs_warning_note(state, picks), reply)
+    return {"draft_answer": answer, "final_answer": answer, "spoken_summary": spoken,
+            "comparison_table": rows, "citations": citations}
+
+
 def answerer_node(state: AgentState) -> dict:
     picks, left_out, dropped = select_products(state)
     rows, citations = build_table(picks)
@@ -418,41 +544,58 @@ def answerer_node(state: AgentState) -> dict:
     source, meta, errors = "template", {}, []
     child_age = (state.get("constraints") or {}).get("child_age_years")
     answer, spoken = template_answer(picks, rows, left_out, child_age)
-    if picks and get_llm_settings("answerer").provider != "fake":
+    web_cits, web_ev = web_sources(state, citations)
+    if (picks or web_ev) and get_llm_settings("answerer").provider != "fake":
         try:
-            llm_text, llm_spoken, meta = llm_answer(state, picks, rows, left_out)
+            llm_text, llm_spoken, meta = llm_answer(state, picks, rows, left_out, web_ev)
             llm_text, placed = place_markers(llm_text, rows)
-            if meta.get("no_match"):  # nothing retrieved is the kind of product asked for; the Critic checks this
+            used = set(MARKER_RE.findall(llm_text))
+            cited_web = [c for c in web_cits if c["marker"] in used]
+            cites_products = any(used & set(r["citation_markers"]) for r in rows)
+            if cited_web and (meta.get("no_match") or not cites_products):
+                # No catalog product fits, but a live source answers the question (a recall notice, a product the
+                # 2020 catalog lacks): show that, cited to its URL, with no catalog table.
+                answer, spoken, source = drop_filler(llm_text, left_out), llm_spoken.strip(), "llm (web sources only)"
+                answer, cited_web = renumber(plain_text(answer), cited_web)
+                picks, rows, citations, warn = [], [], cited_web, False
+                if not spoken:
+                    spoken = limit_words(MARKER_RE.sub("", answer), SPOKEN_SUMMARY_MAX_WORDS)
+            elif meta.get("no_match"):  # nothing retrieved is the kind of product asked for; the Critic checks this
                 category = (state.get("constraints") or {}).get("category") or "product like that"
                 answer, spoken = NO_MATCH_ANSWER.format(category=category), NO_MATCH_SPOKEN.format(category=category)
                 picks, rows, citations, source = [], [], [], "no match (LLM; reviewed by the Critic)"
                 warn = False
             elif MARKER_RE.search(llm_text):
-                answer, source = drop_filler(llm_text, left_out), "llm"
+                answer, source = plain_text(drop_filler(llm_text, left_out)), "llm"
                 spoken = llm_spoken.strip() or spoken  # template spoken summary if the model left it out
                 if placed:
                     source += f" (code placed markers for {placed} product{'s' if placed > 1 else ''})"
                 if not llm_spoken.strip():
                     source += " (spoken summary from template)"
                 picks, rows, citations = keep_cited(answer, picks, rows, citations)
+                citations = citations + cited_web
                 warn = needs_warning_note(state, picks)
                 if not llm_spoken.strip():  # rebuild it for the products actually shown
                     spoken = template_answer(picks, rows, left_out, child_age)[1]
+            elif revision < MAX_CRITIC_REVISIONS:
+                # Uncited, with rewrites left: keep the draft so the Critic's citation check sends it back ("cite each
+                # fact") instead of silently showing the catalog template, which may answer a different question.
+                answer, source = plain_text(llm_text), "llm (no citation markers; sent back for them)"
+                spoken = llm_spoken.strip() or spoken
+            elif judged_no_catalog_match(state):
+                # Uncited, and an earlier draft this turn found no catalog product fits: the catalog template would
+                # answer a different question, so say nothing matched.
+                category = (state.get("constraints") or {}).get("category") or "product like that"
+                answer, spoken = NO_MATCH_ANSWER.format(category=category), NO_MATCH_SPOKEN.format(category=category)
+                picks, rows, citations, warn = [], [], [], False
+                source = "no match (LLM answer had no citation markers; an earlier draft found no catalog match)"
             else:  # an uncited answer is never shown; the template is fully cited
                 source = "template (LLM answer had no citation markers)"
         except Exception as e:  # noqa: BLE001
             errors.append(f"answerer: LLM call failed, used template: {e}")
             meta = {"error": str(e)}
 
-    if needs_age_note(state, picks) and "age range" not in answer.lower():
-        answer += "\n" + AGE_NOTE
-    if warn and WARNING_NOTE.lower() not in answer.lower():
-        answer += "\n" + WARNING_NOTE
-    answer = put_first(answer, meta.get("other_requests_reply"))
-    note = price_note(state, rows)
-    if note and note.lower() not in answer.lower():
-        answer += "\n" + note
-    spoken = clean_spoken(spoken, warn, catalog_prices=any(r.get("price_source") == "catalog" for r in rows))
+    answer, spoken = finish_answer(state, picks, rows, answer, spoken, warn, meta.get("other_requests_reply"))
 
     summary = f"{len(rows)} products, {len(citations)} citations ({source})"
     if revision:
@@ -462,7 +605,7 @@ def answerer_node(state: AgentState) -> dict:
     out = {"draft_answer": answer, "final_answer": answer, "comparison_table": rows, "citations": citations,
            "spoken_summary": spoken,
            **log_step("answerer", summary, doc_ids=[r["doc_id"] for r in rows], left_out=left_out,
-                      dropped=dropped, source=source, **meta)}
+                      dropped=dropped, source=source, web_sources=web_ev, **meta)}
     if errors:
         out["errors"] = errors
     return out

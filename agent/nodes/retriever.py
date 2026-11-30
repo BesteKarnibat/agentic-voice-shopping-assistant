@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from agent.history import recommended_products
+from agent.signals import planner_detail
 import asyncio
 import time
 
@@ -23,6 +25,11 @@ def _lookup_query(product: dict, about: str = "price") -> str:
     title = short_title(product["title"])
     prefix = "" if not brand or title.lower().startswith(brand.lower()) else brand + " "
     return f"{prefix}{title} {about}"
+
+
+def _same_product(title: str, wanted: str) -> bool:
+    a, b = " ".join(title.lower().split()), " ".join(wanted.lower().split())
+    return a == b or a.startswith(b) or b.startswith(a)
 
 
 async def retriever_node(state: AgentState) -> dict:
@@ -64,22 +71,59 @@ async def retriever_node(state: AgentState) -> dict:
         except ValidationError as e:
             errors.append(f"retriever: invalid rag.search arguments: {e}")
             rag_in = None
-        if rag_in is not None:
-            out = await call(cfg.RAG_TOOL, rag_in, RagSearchOutput)
+        refs = planner_detail(state, "referenced_products") or []
+        ref_ids = planner_detail(state, "referenced_doc_ids") or [None] * len(refs)
+        if rag_in is not None and refs:
+            # A follow-up about earlier picks: find each one again by its exact title, keep the order.
+            outs = await asyncio.gather(*[
+                call(cfg.RAG_TOOL, rag_in.model_copy(update={"query": t, "top_k": 3}), RagSearchOutput) for t in refs])
+            seen: set[str] = set()
+            for wanted, wanted_id, out in zip(refs, ref_ids, outs):
+                results = out.results if out else []
+                # The doc_id shown earlier is exact; the title match is the fallback when the id isn't in the hits.
+                hit = (next((p for p in results if wanted_id and p.doc_id == wanted_id), None)
+                       or next((p for p in results if _same_product(p.title, wanted)), None))
+                if hit and hit.doc_id not in seen:
+                    seen.add(hit.doc_id)
+                    rag_results.append(hit.model_dump())
+        names = planner_detail(state, "compare_products") or []
+        if rag_in is not None and not rag_results and len(names) > 1:
+            # A comparison of named products: one search per product, so one name can't crowd out the other
+            # ("Magna-Tiles and LEGO Duplo" as one query found only Duplo). Best hit per name, in the user's order.
+            outs = await asyncio.gather(*[
+                call(cfg.RAG_TOOL, rag_in.model_copy(update={"query": n, "top_k": 3}), RagSearchOutput) for n in names])
+            for out in outs:
+                hit = next((p for p in (out.results if out else []) if p.doc_id not in {r["doc_id"] for r in rag_results}),
+                           None)
+                if hit:
+                    rag_results.append(hit.model_dump())
+        if rag_in is not None and not rag_results:
+            # "Something else": leave out what was already shown, and ask for that many more so the rest still fill.
+            shown = ({i for _, i in recommended_products(state.get("transcript", "")) if i}
+                     if planner_detail(state, "exclude_earlier") else set())
+            query = rag_in.model_copy(update={"top_k": min(20, rag_in.top_k + len(shown))}) if shown else rag_in
+            out = await call(cfg.RAG_TOOL, query, RagSearchOutput)
             if out is not None:
-                rag_results = [p.model_dump() for p in out.results]
+                rag_results = [p.model_dump() for p in out.results if p.doc_id not in shown][: rag_in.top_k]
 
     # One live lookup per top catalog product, so results can be reconciled.
     web_queries: list[str] = []
     if plan.get("use_web"):
+        # The Planner's own query, as written: it names what the user asked about, which may not be in the
+        # catalog at all ("Fisher-Price Rock 'n Play recall").
+        web_queries = [plan.get("web_query") or ("" if rag_results else plan.get("rag_query", ""))]
         if rag_results:
-            # Current price/stock → '<product> price'; a product fact the catalog may lack → '<product> <fact>'.
-            reason = next(((e.get("details") or {}).get("web_reason") for e in reversed(state.get("step_log") or [])
-                           if e.get("node") == "planner"), None)
-            about = plan["web_query"] if reason == "product_info" and plan.get("web_query") else "price"
-            web_queries = [_lookup_query(p, about) for p in rag_results[: cfg.WEB_LOOKUPS_PER_RUN]]
-        else:
-            web_queries = [plan.get("web_query") or plan.get("rag_query", "")]
+            # Each catalog match by its own name: '<product> price' for current price/stock, '<product> <facts to
+            # verify>' for a product fact the catalog may lack.
+            reason = planner_detail(state, "web_reason")
+            about = " ".join(planner_detail(state, "verify") or []) if reason == "product_info" else "price"
+            # A question about one product looks up that product only (the top match); a follow-up looks up each
+            # earlier pick it refers to.
+            refs = planner_detail(state, "referenced_products") or []
+            n = (max(1, len(refs)) if refs
+                 else 1 if state.get("intent") == "product_question" else cfg.WEB_LOOKUPS_PER_RUN)
+            if about.strip():
+                web_queries += [_lookup_query(p, about) for p in rag_results[:n]]
     elif plan.get("use_rag", True) and not rag_results:
         # Catalog empty: fall back to the web.
         fallback_reason = "rag.search returned no products; falling back to web.search"

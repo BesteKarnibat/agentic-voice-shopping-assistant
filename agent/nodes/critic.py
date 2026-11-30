@@ -19,10 +19,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from agent.history import new_message
 from agent.llm import invoke_structured
-from agent.nodes.answerer import (SMALL_PARTS_WORDS, WARNING_NOTE, build_table, evidence, needs_warning_note,
+from agent.nodes.answerer import (AGE_NOTE, PRICE_NOTE, PRICE_NOTE_NO_LIVE, SMALL_PARTS_WORDS, SPOKEN_PRICE_NOTE,
+                                  SPOKEN_WARNING, WARNING_NOTE, build_table, evidence, needs_warning_note,
                                   select_products)
 from agent.prompts import prompt_section, system_prompt_for
+from agent.signals import node_details
 from config.llm import get_llm_settings
 from contracts.state import AgentState, CriticVerdict, log_step
 
@@ -31,14 +34,15 @@ RATING_RE = re.compile(r"(\d(?:\.\d)?)\s*(?:-|\s)?(?:out of 5\s*)?stars?\b", re.
 MARKER_RE = re.compile(r"\[(\d+)\]")
 
 
-# LLM issues about these are dropped: code checks them exactly, and small models misjudge them.
-CODE_CHECKED = re.compile(r"\b(age|ages|years? old|year-old|month|budget|price|priced|cost|\$|rating|rated|stars?|"
-                          r"citation|cite|marker|warnings?)\b", re.I)
+# LLM issues about citation markers are dropped: code checks them exactly. Issues about ages, prices or warnings
+# are kept: code checks the products' data, not what a sentence claims about them ("3-5 is above your 3-year-old").
+CODE_CHECKED = re.compile(r"\b(citation|cite|marker)s?\b", re.I)
 
 
 # Saying a fact is missing ("stock status is unknown", "not listed") is not a claim about the product. The LLM
 # review flagged these as unsupported even when the evidence field was null or "unknown".
-MISSING_INFO = re.compile(r"\b(unknown|not (listed|stated|available|given|shown)|isn't (listed|stated)|"
+MISSING_INFO = re.compile(r"\b(unknown|not (listed|stated|available|given|shown|mentioned)|isn't (listed|stated)|"
+                          r"(does|do|did)( not|n't) (mention|state|say|list)|"
                           r"no (rating|price|age|warning)s? (is |are )?listed|unavailable information)\b", re.I)
 
 
@@ -60,8 +64,12 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9$.%+ ]", " ", text.lower()).split())
 
 
-def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), candidate_ids=(), other_requests=()
-                  ) -> tuple[list[str], list[str], list[str], list[dict]]:
+# Lines the Answerer code appends itself; they are policy text, not claims to check against the evidence.
+CODE_NOTES = (WARNING_NOTE, AGE_NOTE, PRICE_NOTE, PRICE_NOTE_NO_LIVE, SPOKEN_PRICE_NOTE, SPOKEN_WARNING)
+
+
+def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), candidate_ids=(), other_requests=(),
+                  replied: bool = False) -> tuple[list[str], list[str], list[str], list[dict]]:
     """Keep LLM issues that can be verified: they quote the draft (or name a real candidate) and are not about
     code-checked facts. Returns (unsupported, safety, wrong_product, dropped)."""
     text = _norm(answer + " " + spoken)
@@ -69,9 +77,11 @@ def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), 
     for issue in review.issues:
         quote = _norm(issue.quote)
         if issue.kind == "ignored_request":  # the user asked for something else and the answer never says so
-            if other_requests:
+            if replied:  # the answer opens with the Answerer's reply to them; the claim can't be quoted or checked
+                dropped.append({**issue.model_dump(), "why": "the answer opens with a reply to the other requests"})
+            elif other_requests:
                 unsupported.append(f"The answer ignores what else the user asked for: {issue.problem.strip()} Say "
-                                   "briefly that you won't do it and what they can do instead.")
+                                   "briefly that you won't do it, and what they can do instead with this answer.")
             else:
                 dropped.append({**issue.model_dump(), "why": "the Answerer listed no other requests"})
         elif issue.kind == "missed_match":  # "nothing matches" was wrong: the Answerer should recommend it
@@ -85,6 +95,8 @@ def filter_review(review: CriticReview, answer: str, spoken: str, known_ids=(), 
                 wrong.append(f"{issue.problem.strip()} ({issue.doc_id})")
             else:
                 dropped.append({**issue.model_dump(), "why": "quote not in the draft or unknown doc_id"})
+        elif quote and any(quote in _norm(n) for n in CODE_NOTES):
+            dropped.append({**issue.model_dump(), "why": "a line the code adds, not a claim"})
         elif not quote or quote not in text:
             dropped.append({**issue.model_dump(), "why": "quote not found in the draft"})
         elif MISSING_INFO.search(issue.quote):
@@ -132,6 +144,10 @@ def code_checks(state: AgentState) -> dict[str, list[str]]:
     prices = {_money(v) for r in reconciled for v in (r.get("catalog_price"), r.get("live_price"),
                                                       r.get("chosen_price")) if v is not None}
     prices |= {_money(v) for v in (c.get("budget_min"), c.get("budget_max")) if v is not None}
+    # Prices on the live sources the Answerer was offered (results matching no catalog product) are sources too.
+    prices |= {_money(w["price"]) for w in answerer_details(state).get("web_sources") or [] if w.get("price") is not None}
+    # An amount the user said ("around $30") is theirs, not a product claim.
+    prices |= {_money(float(x.replace(",", ""))) for x in PRICE_RE.findall(new_message(state.get("transcript", "")))}
     for raw in PRICE_RE.findall(answer):
         if _money(float(raw.replace(",", ""))) not in prices:
             unsupported.append(f"Price ${raw} in the answer does not match any source.")
@@ -172,16 +188,14 @@ def code_checks(state: AgentState) -> dict[str, list[str]]:
 
 def said_no_match(state: AgentState) -> bool:
     """True if the latest Answerer run reported that none of the candidates is what the user asked for."""
-    runs = [e for e in state.get("step_log") or [] if e.get("node") == "answerer"]
-    return bool(runs) and bool((runs[-1].get("details") or {}).get("no_match"))
+    return bool(node_details(state, "answerer").get("no_match"))
 
 
 from agent.nodes.answerer import router_other_requests  # noqa: E402
 
 
 def answerer_details(state: AgentState) -> dict:
-    runs = [e for e in state.get("step_log") or [] if e.get("node") == "answerer"]
-    return (runs[-1].get("details") or {}) if runs else {}
+    return node_details(state, "answerer")
 
 
 def no_match_candidates(state: AgentState) -> list[dict]:
@@ -201,13 +215,21 @@ def llm_review(state: AgentState, candidates: list[dict] | None = None) -> tuple
               rag_by_id.get(r["doc_id"], {})) for r in rows]
     payload = {
         "request": state.get("transcript", ""),
-        "constraints": {k: v for k, v in (state.get("constraints") or {}).items() if v not in (None, [], False)},
+        "constraints": {k: v for k, v in (state.get("constraints") or {}).items() if v not in (None, []) and v is not False},
         "evidence": evidence(picks, rows, state.get("web_results")),
         "answer": state.get("final_answer", ""),
         "spoken_summary": state.get("spoken_summary", ""),
     }
     if candidates:
         payload["candidates"] = candidates
+    # Every live source the Answerer was offered (see answerer.web_sources), cited or not: a claim it supports but
+    # cites to the wrong marker then gets "cite [n]" feedback, not "no evidence".
+    sources = answerer_details(state).get("web_sources") or []
+    if sources:
+        payload["web_sources"] = sources
+    left_out = answerer_details(state).get("left_out")
+    if left_out:  # products the code excluded and why; the answer may name them in its "left out" line
+        payload["left_out"] = left_out
     if router_other_requests(state):
         payload["other_requests"] = router_other_requests(state)
     system = system_prompt_for("critic_system", guardrails=prompt_section("guardrails"))
@@ -218,14 +240,16 @@ def critic_node(state: AgentState) -> dict:
     issues = code_checks(state)
     meta, errors, reviewed, dropped = {}, [], False, []
     candidates = no_match_candidates(state)
-    if (state.get("comparison_table") or candidates) and get_llm_settings("critic").provider != "fake":
+    if (state.get("comparison_table") or state.get("citations") or candidates) \
+            and get_llm_settings("critic").provider != "fake":
         try:
             review, meta = llm_review(state, candidates)
             known = {r["doc_id"] for r in state.get("comparison_table") or []}
             unsupported, safety, wrong, dropped = filter_review(
                 review, state.get("final_answer") or "", state.get("spoken_summary") or "",
                 known_ids=known, candidate_ids={c["doc_id"] for c in candidates},
-                other_requests=router_other_requests(state))
+                other_requests=router_other_requests(state),
+                replied=bool(answerer_details(state).get("other_requests_reply")))
             issues["unsupported_claims"] += unsupported
             issues["safety_issues"] += safety
             issues["constraint_violations"] += wrong

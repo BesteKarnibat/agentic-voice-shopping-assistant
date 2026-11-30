@@ -34,9 +34,10 @@ PROVIDER_DEFAULT_MODELS: dict[str, str] = {
 # stronger models. The Router decides what gets refused and what else the user asked for: gpt-4o-mini refused a
 # chemistry-set request with personal details as "minor_exploitation" (v2c T25), and only gpt-4.1 listed the
 # non-shopping requests ("send the results to ...") consistently across runs. The Critic is the last check before the
-# user (gpt-4o-mini let a tweezers set through as a "chemistry set", v2c).
+# user (gpt-4o-mini let a tweezers set through as a "chemistry set", v2c; gpt-4.1-mini approved "has not been
+# recalled" with no source, which gpt-4.1 caught in 2 of 2 replays).
 NODE_DEFAULT_MODELS: dict[str, dict[str, str]] = {
-    "openai": {"router": "gpt-4.1", "critic": "gpt-4.1-mini"},
+    "openai": {"router": "gpt-4.1", "critic": "gpt-4.1"},
 }
 
 NODE_MAX_TOKENS: dict[str, int] = {
@@ -77,5 +78,5 @@ def get_llm_settings(node: str) -> LLMSettings:
     max_tokens = int(os.getenv(f"LLM_MAX_TOKENS_{node.upper()}",
                                NODE_MAX_TOKENS.get(node, FALLBACK_MAX_TOKENS)))
     raw_seed = os.getenv("LLM_SEED", str(DEFAULT_SEED)).strip()
-    seed = int(raw_seed) if raw_seed and provider in SEED_PROVIDERS else None
+    seed = int(raw_seed) if raw_seed.lstrip("-").isdigit() and provider in SEED_PROVIDERS else None  # bad value: no seed
     return LLMSettings(provider, model, temperature, max_tokens, seed)

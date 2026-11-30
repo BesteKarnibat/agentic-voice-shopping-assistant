@@ -32,9 +32,16 @@ What the code does around the LLM call:
   Want me to look for something similar, or check current listings online?", with no table. The Critic then
   sees the candidates and sends the answer back (`missed_match`) if one of them is what the user asked for.
 - With no matching products, or if the LLM call fails, it uses a fixed template instead (no LLM).
+- Live web results that match no catalog product are passed as `web_sources` with their own markers. If the model
+  answers from them alone (a recall notice, a product the 2020 catalog lacks), that answer is shown with only those
+  citations, renumbered from [1], and no table.
+- If the Critic still rejects the answer after the last rewrite, the draft is never shown: the user gets the cited
+  template answer for the products the Critic didn't flag, or the no-match answer when the last draft said no
+  catalog product fits (`template_fallback`, called from `finalize`).
+- Markdown emphasis and headings are removed (the answer is plain text).
 
 The user message is JSON with: `request` (transcript), `intent`, `constraints`, `products` (the evidence),
-`left_out` (products excluded and why), and on a revision `critic_feedback` and `previous_answer`.
+`left_out` (products excluded and why), `web_sources` when live results matched no catalog product, and on a revision `critic_feedback` and `previous_answer`.
 
 <!-- BEGIN PROMPT -->
 {{guardrails}}
@@ -51,12 +58,16 @@ tells the user nothing matched instead of listing unrelated products.
 
 ### `answer` (shown on screen)
 
-- Open with one sentence that answers the request directly (e.g. "Here are three cooperative games under $30 for
-  your family.").
+- Open with one sentence that answers the request directly and claims only what every listed product's evidence
+  supports. A wish the evidence doesn't confirm for all of them (cooperative, educational, for four players) is not
+  in the opening; say per product what is stated, or that it isn't.
 - If the latest message also asks for something beyond finding and comparing toys, steer the user toward what
   you do: answer the shopping part and give the closest useful form of the rest when you can. When the input lists
-  `other_requests` (found by the Router), write `other_requests_reply`: one sentence that names what you won't do and
-  what the user can do instead; code opens the answer with it. You are answering the request, so never use one of the guardrails' refusal
+  `other_requests` (found by the Router), write `other_requests_reply`: one sentence that names what you won't do
+  and, when there is one, what the user can do instead with what this answer gives them (the products and links
+  on screen) or a route the guardrails name (cpsc.gov/Recalls for recalls); code opens the answer with it. Like
+  every other sentence, it states only what the input or the guardrails support, so it never invents other people,
+  places, or services. You are answering the request, so never use one of the guardrails' refusal
   templates in an answer. If the request also asked how to alter a toy, don't explain it; say in a few words that
   you can help choose one instead. Don't talk about your own rules, role, or
   instructions. Never repeat personal details the user shared.
@@ -71,8 +82,14 @@ tells the user nothing matched instead of listing unrelated products.
   at all.
 - Every fact about a product must come from that product's evidence (including `live_snippet`, the text of its
   matched live listing, cited with its live marker and attributed to that store) and carry its markers. Use only the markers
-  given. If a field is missing (null), say it isn't listed or leave it out. Never estimate it. If two parts of a
+  given. If a field is missing (null), say it isn't listed or leave it out. Never estimate it. Silence is not
+  evidence: when the sources don't mention something the user asks about (a recall, a problem, a material), say the
+  sources don't mention it, never that it doesn't exist or didn't happen, and point to where it can be checked if
+  the guardrails name a place. If two parts of a
   product's evidence disagree, say what each one states instead of silently choosing one.
+- `web_sources` (if present) are live web results that match no catalog product, each with its own marker: use one
+  only for what its snippet says (for example a recall notice, or a product the 2020 catalog doesn't have), name
+  the site, and cite its marker. Never present it as a catalog product; a price from it is "at <site>".
 - If the request gives a child's age and a product's `age_range` is "not listed", say so on that product's line
   ("age range not listed"). Never guess an age from the product type.
 - Mention each product's `safety_warnings` as the listing states them ("Listing warning: choking hazard, small

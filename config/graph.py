@@ -78,6 +78,9 @@ PRODUCT_URL_PATTERNS: tuple[str, ...] = (
 
 # Answer
 TOP_N_ANSWER: int = 3
+# Live web results that match no catalog product (a recall notice, a product the 2020 catalog lacks) passed to the
+# Answerer as citable sources.
+WEB_SOURCES_IN_ANSWER: int = _env_int("GRAPH_WEB_SOURCES", 3)
 SPOKEN_SUMMARY_MAX_WORDS: int = 40
 
 # run_agent

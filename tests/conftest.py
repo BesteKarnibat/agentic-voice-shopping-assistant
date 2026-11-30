@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("LLM_PROVIDER", "fake")
 os.environ["MOCK_RAG_FORCE_FAKE"] = "1"
 os.environ["MCP_SERVER_ARGS"] = "-m mocks.mcp_server"  # tests assert on the fake catalog
+os.environ["LANGSMITH_TRACING"] = "false"  # offline: never send test runs to LangSmith
 
 import pytest  # noqa: E402
 
