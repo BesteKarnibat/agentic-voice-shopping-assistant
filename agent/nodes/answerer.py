@@ -104,13 +104,16 @@ def end_with(answer: str, closing: str) -> str:
     """Append the code's closing line. If that line asks a question, a closing question the model wrote on the
     answer's last line is dropped, so the answer ends with one question, not two."""
     lines = answer.rstrip().split("\n")
-    if closing.rstrip().endswith("?"):
-        code_notes = {AGE_NOTE, WARNING_NOTE}
-        last = len(lines) - 1
-        while last > 0 and lines[last].strip() in code_notes:  # notes the code appended before this line
-            last -= 1
-        if last > 0 and lines[last].strip().endswith("?") and not MARKER_RE.search(lines[last]):
-            del lines[last]
+    code_notes = {AGE_NOTE, WARNING_NOTE}
+    last = len(lines) - 1
+    while last > 0 and lines[last].strip() in code_notes:  # notes the code appended before this line
+        last -= 1
+    model_question = last > 0 and lines[last].strip().endswith("?") and not MARKER_RE.search(lines[last])
+    if model_question and closing.rstrip().endswith("?"):
+        del lines[last]  # one closing question: the code's
+    elif model_question:
+        lines.insert(last, closing)  # a statement goes before the model's closing question, which stays last
+        return "\n".join(lines).rstrip()
     return "\n".join(lines).rstrip() + "\n" + closing
 
 
@@ -245,33 +248,37 @@ def template_answer(picks, rows, left_out, child_age=None) -> tuple[str, str]:
 
     lines = []
     for row, (r, p) in zip(rows, picks):
+        # Short name and plain words: the reconcile notes are evidence for the LLM, not text for the user.
         bits = [price_label(row)]
+        if row.get("price_source") == "web" and r.get("catalog_price") is not None \
+                and round(r["catalog_price"], 2) != round(row["price"] or 0, 2):
+            bits.append(f"was ${r['catalog_price']:.2f} in our 2020 catalog")
+        if r.get("availability") == "out_of_stock" and r.get("live_url"):
+            bits.append(f"out of stock at {urlsplit(r['live_url']).netloc.removeprefix('www.')}")
         if p.get("rating") is not None:
             bits.append(f"{p['rating']} stars")
         if row["age_range"]:
             bits.append(f"ages {row['age_range']}")
         elif child_age is not None:
             bits.append(AGE_NOT_LISTED)
-        line = f"{row['rank']}. {r['title']}: " + ", ".join(bits) + " " + "".join(row["citation_markers"])
+        line = f"{row['rank']}. {product_name(r['title'])}: " + ", ".join(bits) + " " + "".join(row["citation_markers"])
         if p.get("safety_warnings"):
             line += f". Listing warnings: {'; '.join(p['safety_warnings'])}"
-        note = (r.get("note") or "").replace(f"Price: {price_label(row)}.", "").replace(f"Price: {price_label(row)};", "").strip()
-        if note:
-            line += f". {note[0].upper()}{note[1:]}"
         lines.append(line)
     n = len(picks)
-    answer = f"Here {'are' if n > 1 else 'is'} the top {n} option{'s' if n > 1 else ''}:\n" + "\n".join(lines)
+    answer = f"Here {'are' if n > 1 else 'is'} {n} option{'s' if n > 1 else ''} for you:\n" + "\n".join(lines)
     if left_out:
         answer += "\nLeft out: " + "; ".join(left_out) + "."
 
     top = picks[0][0]
-    spoken = f"My top pick is {short_title(top['title'], 6)}"
+    spoken = f"My top pick is {product_name(top['title'])}"
     if top.get("chosen_price") is not None:
         spoken += f" at ${top['chosen_price']:.2f}"
         spoken += " in our 2020 catalog" if top.get("price_source") == "catalog" else ""
     spoken += "."
-    if top.get("price_conflict"):
-        spoken += " Its live price differs from our catalog."
+    if top.get("price_conflict") and top.get("price_source") == "web":
+        spoken += f" That's up from ${top['catalog_price']:.2f} in 2020." if top["live_price"] > top["catalog_price"] \
+            else f" That's down from ${top['catalog_price']:.2f} in 2020."
     if n > 1:
         spoken += f" I also found {n - 1} more option{'s' if n > 2 else ''}."
     spoken += " Details and sources are on screen."
@@ -370,11 +377,17 @@ def put_first(answer: str, sentence: str | None) -> str:
     return f"{sentence}\n{answer}"
 
 
-def renumber(answer: str, citations: list[Citation]) -> tuple[str, list[Citation]]:
-    """Number the shown citations [1], [2], ... in order, and rewrite the answer's markers to match."""
+def renumber(answer: str, citations: list[Citation], rows: list[ComparisonRow] | None = None):
+    """Number the shown citations [1], [2], ... in order, and rewrite the answer's (and the table rows') markers to
+    match, so dropping a product never leaves a gap like [1], [3]. Returns (answer, citations) or, with rows,
+    (answer, citations, rows)."""
     mapping = {c["marker"]: f"[{i}]" for i, c in enumerate(citations, start=1)}
     answer = MARKER_RE.sub(lambda m: mapping.get(m.group(0), m.group(0)), answer)
-    return answer, [{**c, "marker": mapping[c["marker"]]} for c in citations]
+    citations = [{**c, "marker": mapping[c["marker"]]} for c in citations]
+    if rows is None:
+        return answer, citations
+    rows = [{**r, "citation_markers": [mapping.get(m, m) for m in r["citation_markers"]]} for r in rows]
+    return answer, citations, rows
 
 
 def plain_text(answer: str) -> str:
@@ -525,8 +538,8 @@ def template_fallback(state: AgentState) -> dict:
     picks, left_out, _ = select_products(state)
     dropped = {d for r in runs for d in r.get("dropped") or []}  # flagged by the Critic in any round, not just the last
     picks = [(r, p) for r, p in picks if r["doc_id"] not in dropped]
-    if state.get("intent") == "product_question":  # a question about one product: show that product only
-        picks = picks[:1]
+    if state.get("intent") == "product_question" and not about_earlier_picks(state):
+        picks = picks[:1]  # a question about one product shows that product, but not when it is about earlier picks
     rows, citations = build_table(picks)
     child_age = (state.get("constraints") or {}).get("child_age_years")
     answer, spoken = template_answer(picks, rows, left_out, child_age)
@@ -573,7 +586,7 @@ def answerer_node(state: AgentState) -> dict:
                 if not llm_spoken.strip():
                     source += " (spoken summary from template)"
                 picks, rows, citations = keep_cited(answer, picks, rows, citations)
-                citations = citations + cited_web
+                answer, citations, rows = renumber(answer, citations + cited_web, rows)
                 warn = needs_warning_note(state, picks)
                 if not llm_spoken.strip():  # rebuild it for the products actually shown
                     spoken = template_answer(picks, rows, left_out, child_age)[1]

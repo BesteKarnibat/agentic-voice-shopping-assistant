@@ -43,7 +43,7 @@ so they append. Conditional edges are small functions of the state ([agent/graph
 | `reconcile` | Match catalog ↔ live, flag price conflicts, choose price | `rag_results`, `web_results`, `constraints`, `intent` | `reconciled` | policy: [retriever_tools.md](../../prompts/retriever_tools.md) | none |
 | `answerer` | **Stub** → Beste (#46): top 3, citations, spoken summary | all of the above, `critic` | `draft_answer`, `final_answer`, `comparison_table`, `citations`, `spoken_summary` | `answerer_system.md` (Beste) | stub: none |
 | `critic` | **Stub** → Beste (#47): grounding, budget, age checks | answer fields | `critic`, `revision_count` | `critic_system.md` (Beste) | stub: none |
-| `finalize` | Close the run; if never approved, replace the rejected draft with the cited template (or no-match) answer and record an error | `critic`, `revision_count`, products | `final_answer`, `spoken_summary`, `comparison_table`, `citations`, `errors` (only if not approved) | — | none |
+| `finalize` | Close the run; if never approved, replace the rejected draft with the cited template (or no-match) answer; the Critic's last feedback goes to the step log | `critic`, `revision_count`, products | `final_answer`, `spoken_summary`, `comparison_table`, `citations` (only if not approved) | — | none |
 
 Every node appends one `step_log` entry (`log_step(node, summary, **details)`).
 

@@ -171,7 +171,7 @@ def test_route_after_critic():
 
 
 def test_critic_loop_caps_revisions(monkeypatch):
-    """A Critic that always rejects → Answerer runs 1 + MAX_CRITIC_REVISIONS times, then finalize with an error."""
+    """A Critic that always rejects → Answerer runs 1 + MAX_CRITIC_REVISIONS times, then finalize (no user error)."""
     import agent.graph as graph_mod
     from contracts.state import MAX_CRITIC_REVISIONS, log_step
 
@@ -188,7 +188,9 @@ def test_critic_loop_caps_revisions(monkeypatch):
     names = [e["node"] for e in state["step_log"]]
     assert names.count("answerer") == 1 + MAX_CRITIC_REVISIONS
     assert names[-1] == "finalize"
-    assert any("not approved" in e for e in state["errors"])
+    fin = state["step_log"][-1]["details"]
+    assert fin["critic_approved"] is False and fin["critic_feedback"] == "try again"
+    assert not state["errors"]  # the designed fallback is not shown to the user as an error
 
 
 # ---------------------------------------------------------------- MCP (#20, #44)

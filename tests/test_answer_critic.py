@@ -470,7 +470,8 @@ def test_answer_ends_with_one_question():
     from agent.nodes.answerer import PRICE_NOTE, PRICE_NOTE_NO_LIVE, end_with
     ans = "Here are three toys.\nBug House, $8.62 catalog price (2020). [1]\nWant the cheapest one?"
     assert end_with(ans, PRICE_NOTE).splitlines()[-2:] == ["Bug House, $8.62 catalog price (2020). [1]", PRICE_NOTE]
-    assert "Want the cheapest one?" in end_with(ans, PRICE_NOTE_NO_LIVE)  # a statement keeps the model's question
+    out = end_with(ans, PRICE_NOTE_NO_LIVE)  # a statement goes before the model's question, which stays last
+    assert out.splitlines()[-2:] == [PRICE_NOTE_NO_LIVE, "Want the cheapest one?"]
 
 
 def test_markers_with_a_title_that_is_the_start_of_another():
@@ -582,3 +583,28 @@ def test_web_source_prices_count_as_sources():
              "comparison_table": [], "citations": [],
              "step_log": [{"node": "answerer", "details": {"web_sources": [{"marker": "[4]", "price": 13.71}]}}]}
     assert not any("13.71" in u for u in code_checks(state)["unsupported_claims"])
+
+
+def test_a_dropped_product_leaves_no_marker_gap():
+    from agent.nodes.answerer import renumber
+    rows = [{"title": "Dog", "citation_markers": ["[1]"]}, {"title": "Owl", "citation_markers": ["[3]", "[4]"]}]
+    cits = [{"marker": m, "source_type": "private", "doc_id": d, "url": None, "title": t}
+            for m, d, t in (("[1]", "a", "Dog"), ("[3]", "c", "Owl"), ("[4]", None, "Owl live"))]
+    answer, cits, rows = renumber("Dog [1]\\nOwl [3][4]", cits, rows)
+    assert answer == "Dog [1]\\nOwl [2][3]" and [r["citation_markers"] for r in rows] == [["[1]"], ["[2]", "[3]"]]
+    assert [c["marker"] for c in cits] == ["[1]", "[2]", "[3]"]
+
+
+def test_template_uses_short_names_and_plain_words():
+    from agent.nodes.answerer import build_table, template_answer
+    r = {"doc_id": "d1", "title": "Transformers Toys Cyberverse Action Attackers: 1-Step Changer Skybyte Action Figure - "
+         "Repeatable Driller Drive Action Attack - for Kids Ages 6 & Up, 4.25 inch", "chosen_price": 19.99,
+         "price_source": "web", "catalog_price": 9.84, "live_price": 19.99, "price_conflict": True,
+         "live_url": "https://www.walmart.com/ip/1", "availability": "out_of_stock",
+         "note": "Price conflict: $19.99 current price at walmart.com vs $9.84 catalog price (2020) (+103%)."}
+    picks = [(r, {"min_age_years": 6})]
+    rows, _ = build_table(picks)
+    answer, spoken = template_answer(picks, rows, [])
+    assert "Repeatable Driller" not in answer and "+103%" not in answer and "Price conflict" not in answer
+    assert "was $9.84 in our 2020 catalog" in answer and "out of stock at walmart.com" in answer
+    assert "up from $9.84 in 2020" in spoken

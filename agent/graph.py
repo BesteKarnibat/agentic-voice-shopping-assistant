@@ -45,11 +45,12 @@ def finalize_node(state: AgentState) -> dict:
     if approved:
         return log_step("finalize", summary, critic_approved=True)
     # Never show a draft the Critic rejected: replace it with the cited template answer (evidence facts only).
-    out = {**template_fallback(state),
-           **log_step("finalize", summary + " (critic never approved; showing the cited template answer instead)",
-                      critic_approved=False, rejected_draft=state.get("final_answer", ""))}
-    out["errors"] = [f"critic: not approved after {MAX_CRITIC_REVISIONS} revisions: {critic.get('feedback', '')}"]
-    return out
+    # This is the designed path, not a failure: the reason goes to the step log (and the eval turn log), not to
+    # `errors`, which the app shows to the user in red.
+    return {**template_fallback(state),
+            **log_step("finalize", summary + " (critic never approved; showing the cited template answer instead)",
+                       critic_approved=False, rejected_draft=state.get("final_answer", ""),
+                       critic_feedback=critic.get("feedback", ""))}
 
 
 def build_graph():

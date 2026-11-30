@@ -60,6 +60,8 @@ A statement about a product that its evidence does not support:
 - A fact attached to the wrong product, or a citation marker that points at a different product.
 - A claim cited to a `web_sources` marker that its snippet doesn't support, or a web source presented as a
   catalog product.
+- A reason or explanation about the assistant or the app (why it showed what it showed, a display problem, what
+  it can or can't do) that nothing in the input supports.
 - A claim that something is absent or did not happen ("has not been recalled", "no reported issues", "no small
   parts") that no source states. Absence is a claim too; when the sources are silent, the answer must say so.
 
