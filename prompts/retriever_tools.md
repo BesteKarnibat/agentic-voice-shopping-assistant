@@ -54,6 +54,15 @@ given to at most one catalog product.
 
 Ties go to retailers over resale marketplaces (`MARKETPLACE_DOMAINS`) and to listings that show a price.
 
+Two listings are never matched, before any of the rules above (#109):
+
+- **Used or incomplete listings:** the title or URL says defect, used, refurbished, open box, for parts, lot of, or
+  manual only (`NOT_NEW_LISTING_PATTERNS`). A "Corner Garage ... with defects" listing at $349 once replaced the
+  $199.99 catalog price.
+- **Different set numbers:** both titles contain 4-6 digit numbers and none are shared (Taj Mahal 10256 vs Corner
+  Garage 10264). Years like 2019 are ignored, and one shared number is enough, so piece counts don't block a match.
+  An exact SKU match still wins.
+
 - **Conflict:** `price_conflict = true` when both prices exist and differ by more than `PRICE_CONFLICT_THRESHOLD` (10%).
 - **Implausible live price:** outside 0.4x to 2.5x of the catalog price (`PLAUSIBLE_PRICE_RATIO`) it is treated as a
   different listing (used, bundle, accessory) and not used, and it is not a conflict.

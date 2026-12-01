@@ -107,7 +107,9 @@ comment next to the log call for that reason, and the tests cover each key.
 
 The LLM fills `PlannerDraft` ([agent/schemas.py](../../agent/schemas.py)) and code turns it into the `plan`:
 
-- `rag_query`: what the product is (type first). Properties only a listing could confirm are left out of it.
+- `rag_query`: what the product is (type first). Properties only a listing could confirm are left out of it. If
+  the model leaves it empty, which it often does on price questions, code uses the model's `web_query` without
+  price and stock words, then brand + category + preferences, then the new message (#109).
 - `verify`: properties the user wants confirmed (material, a recall, a claim). They are checked in the evidence or
   on the web, never searched for.
 - `referenced_products`: for a follow-up, the exact titles from "You recommended:". Code keeps only titles that
@@ -135,6 +137,9 @@ The Retriever has no LLM. It runs the plan in a fixed order:
   `config/graph.py`, for example Walmart `/browse/` and Amazon `/s?` and `/clp/`).
 - Matching is one-to-one: the closest product and listing pairs are taken first, and each listing goes to at most
   one product. Order of preference: SKU, then brand plus title, then title similarity on distinctive words.
+- Never matched (#109): a listing whose title or URL says used, refurbished, defect, open box, for parts, lot of or
+  manual only, and a listing whose 4-6 digit set number differs from the catalog title's (Taj Mahal 10256 vs
+  Corner Garage 10264). Years are ignored, and an exact SKU match still wins.
 - A live price more than 10% off the catalog price is a conflict. A live price outside 0.4x to 2.5x of the catalog
   price is treated as a different listing and not used.
 - The live price is used only when the user asked for current info. Otherwise the catalog price is used.
@@ -218,6 +223,9 @@ state = run_agent(transcript, session_id=None, asr_segments=None, on_step=None)
   Small word lists in code catch those cases, but they are word lists, so a new phrasing can still slip past them.
 - **Signals in the step log** avoid a contract change but are only checked by tests, not by types (section 3).
 - **`mcp<2` is pinned.** mcp 2.x changed the server API.
+- **Live prices are often missing.** Search snippets for Amazon pages never show a price, and many 2020
+  products are no longer sold, so a price question often gets the catalog price (2020) with that label. Title
+  matching also can't tell close variants apart (Monopoly Fortnite Edition vs Fortnite Collector's Edition).
 - **A free-text category is not a filter.** "board game" goes into the search text, because `RagSearchInput.category`
   is an exact catalog category.
 - **Latency** on the real stack (measured Nov 30): first turn about 17 s because the MCP server loads its models,

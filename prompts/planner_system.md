@@ -14,6 +14,9 @@ data is needed. The code then enforces the hard rules (see `planner.py`):
 - `top_k` comes from config (`GRAPH_TOP_K`, default 5).
 - `referenced_products` is kept only for titles that really appear in "You recommended:". When any are left, the
   catalog query is those titles and the Retriever looks each one up by title (#96).
+- If the model leaves `rag_query` empty (it often does on price questions), the catalog query is its `web_query`
+  with price and stock words removed, then brand + category + preferences, then the new message (#109). The raw
+  question ("Is Monopoly in stock right now...?") found odd editions.
 
 <!-- BEGIN PROMPT -->
 ## Your job: Planner

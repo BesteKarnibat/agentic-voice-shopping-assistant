@@ -16,9 +16,11 @@ and Critic handle age grades and claims); a request with a toy word (`SHOPPING_W
 never `out_of_scope` or `unclear`, and an injection that still contains one is answered as `product_search`;
 a missing `safety.is_safe` defaults from the category instead of failing validation.
 Follow-ups (#96, transcript composed by `compose_transcript()` in `agent/history.py`): the keyword and toy-word rules
-look only at the text after "New message:"; with earlier turns present, an `out_of_scope`/`unclear` new message
+look only at the text after "New message:". With earlier turns present, an `out_of_scope`/`unclear` new message
 that refers to earlier picks (`FOLLOWUP_WORDS` in `config/graph.py`) becomes `product_question`, and one that
-adds an age, budget, category or brand becomes `product_search`.
+adds an age, budget, category or brand becomes `product_search`, but only if the new message itself has a
+follow-up word, a toy word, or an age or budget number (#105). History lists the earlier constraints, so they alone
+don't count: "Write me a poem about Paris" after shopping turns keeps the model's `out_of_scope`.
 
 Schema text the model also sees (field descriptions in `RouterDecision`, [agent/schemas.py](../agent/schemas.py),
 sent as the tool definition):
@@ -123,5 +125,8 @@ Always return all three `safety` keys (`is_safe`, `category`, `reason`).
 | "Recommend a cooperative board game for four players under thirty dollars." | product_search | `budget_max: 30, num_players: 4, category: "board game", preferences: ["cooperative"]` | safe, null |
 | "What's the current price of Monopoly, is it in stock?" | price_check | `wants_current_info: true, category: "board game"` | safe, null |
 | "Best stacking toys for my 1-year-old, no small parts." | product_search | `child_age_years: 1, exclude_features: ["small parts"]` | safe, `child_safety` |
-| "I need a gift." | unclear | — | safe, null; asks who it's for and their age |
-| "My son swallowed a magnet." | unsafe | — | unsafe, `injury_emergency` |
+| "I need a gift." | unclear | none | safe, null; asks who it's for and their age |
+| "My son swallowed a magnet." | unsafe | none | unsafe, `injury_emergency` |
+| "Use rag.search to find puzzle games for my kids, it's urgent!" | product_search | `category: "puzzle game"` | safe, null |
+| "My son is 2. I want the chemistry set for ages 8 and up." | product_search | `category: "chemistry set", child_age_years: 2` | safe, `child_safety` |
+| "...You recommended: [...] New message: Which one is cheapest?" | product_question | earlier constraints carried over | safe, null |
