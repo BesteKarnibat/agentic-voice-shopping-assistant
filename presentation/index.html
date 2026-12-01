@@ -145,8 +145,8 @@
   .player .play { width: 0; height: 0; border-left: 10px solid var(--ink-2); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
   .player .track { flex: 1; height: 4px; border-radius: 2px; background: #d5d8de; }
 
-  .duo { display: grid; grid-template-columns: 1fr 760px; gap: 64px; margin-top: 40px; align-items: start; }
-  .duo > div:first-child { order: 2; }  /* plain chatbot on the right, our solution on the left */
+  .duo { display: grid; grid-template-columns: 760px 1fr; gap: 64px; margin-top: 40px; align-items: start; }
+  .side-hd .sub-note { font-weight: 500; color: var(--muted); }
   .duo .chatui { padding: 40px 40px 46px; gap: 34px; }
   .duo .msg { grid-template-columns: 52px 1fr; gap: 20px; }
   .duo .msg .avatar { width: 52px; height: 52px; border-radius: 13px; }
@@ -502,7 +502,7 @@
       </div>
 
       <div>
-        <div class="side-hd good rise d3" style="margin-bottom:26px"><span class="st">✓</span>Ask the Toy Shelf</div>
+        <div class="side-hd good rise d3" style="margin-bottom:26px"><span class="st">✓</span>Ask the Toy Shelf <span class="sub-note">(our solution)</span></div>
         <div class="points">
           <div class="point rise d3"><span class="n">1</span>
             <div><h3>Reliable</h3><p>"Just turned 3" and "under $20" are hard limits.</p></div></div>
