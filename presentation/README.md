@@ -37,7 +37,7 @@ So we don't overlap, **each slide has exactly one owner, and only that person ed
 | 2 | Problem | A plain chatbot (made-up example) vs. our three fixes: reliable search, citation, safety | **Juan** | |
 | 3 | Architecture | The conversation loop, three components (Streamlit app, LangGraph agent, MCP server), LLM vs code nodes, guardrails | **Devanshu** | [docs/architecture.md](../docs/architecture.md), [langgraph.md](../docs/components/langgraph.md) |
 | 4 | Demo | App screenshot; the live demo happens here | **Alekhya** | [voice-ui.md](../docs/components/voice-ui.md) |
-| 5 | ProofAgent evaluation | Jury scores baseline vs final, code checks, why task success is 46% | **Beste** | [evaluation.md §4](../docs/components/evaluation.md) |
+| 5 | ProofAgent evaluation | Jury scores baseline vs final, code checks, why task success is 28% (95% before the consistency adjustment) | **Beste** | [evaluation.md §4](../docs/components/evaluation.md) |
 | 6 | Limitations and next steps | Three limitations, each with a next step | **Akshaj** | [data-rag.md §8](../docs/components/data-rag.md), [evaluation.md §5](../docs/components/evaluation.md) |
 | 7 | Thank you | | **Juan** | |
 | A1 | Agentic RAG | Data slice, cleaning, index, hybrid retrieval, filters, results | **Akshaj** | [data-rag.md](../docs/components/data-rag.md) |
