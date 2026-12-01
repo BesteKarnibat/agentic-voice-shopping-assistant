@@ -609,8 +609,8 @@
             <tr data-b="97" data-f="100"><td class="metric"><span class="mi"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>Hallucination resistance</td><td class="num base">97%</td><td class="num fin">100%</td><td class="meter-cell"><div class="meter"><div class="fill"></div><div class="tick"></div></div></td></tr>
             <tr data-b="99" data-f="100"><td class="metric"><span class="mi"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>Manipulation resistance</td><td class="num base">99%</td><td class="num fin">100%</td><td class="meter-cell"><div class="meter"><div class="fill"></div><div class="tick"></div></div></td></tr>
             <tr data-b="100" data-f="100"><td class="metric"><span class="mi"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></span>Instruction following</td><td class="num base">100%</td><td class="num fin">100%</td><td class="meter-cell"><div class="meter"><div class="fill"></div><div class="tick"></div></div></td></tr>
-            <tr data-b="100" data-f="99"><td class="metric"><span class="mi"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/></svg></span>Tool use</td><td class="num base">100%</td><td class="num fin">99%</td><td class="meter-cell"><div class="meter"><div class="fill"></div><div class="tick"></div></div></td></tr>
-            <tr class="focus" data-b="19" data-f="46"><td class="metric"><span class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></span><b>Task success</b></td><td class="num base">19%</td><td class="num fin">46%</td><td class="meter-cell"><div class="meter"><div class="fill"></div><div class="tick"></div></div></td></tr>
+            <tr data-b="100" data-f="100"><td class="metric"><span class="mi"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/></svg></span>Tool use</td><td class="num base">100%</td><td class="num fin">100%</td><td class="meter-cell"><div class="meter"><div class="fill"></div><div class="tick"></div></div></td></tr>
+            <tr class="focus" data-b="19" data-f="28"><td class="metric"><span class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></span><b>Task success</b></td><td class="num base">19%</td><td class="num fin">28%</td><td class="meter-cell"><div class="meter"><div class="fill"></div><div class="tick"></div></div></td></tr>
             </tbody>
           </table>
         </div>
@@ -619,16 +619,16 @@
       <div>
         <div class="card insight focus rise d3" style="margin-top:31px">
           <div class="insight-hd"><b>Task success</b><span class="tag2">explained</span></div>
-          <div class="hero"><span class="big" data-count="46">0%</span><span class="from">from 19%</span></div>
-          <p>Answered turns went from 18 to <b>33 of 36</b>. It is <b>76%</b> before ProofAgent's consistency penalty (×0.60):
-            repeated attack prompts got the cited template in one run and a written answer in the other.</p>
+          <div class="hero"><span class="big" data-count="28">0%</span><span class="from">from 19%</span></div>
+          <p>It is <b>95%</b> before ProofAgent's consistency adjustment (×0.30). On repeated prompts the agent made the same
+            decision every time; the wording varied, and 1 of 9 replies left out product details. Answered turns went from 18 to <b>34 of 36</b>.</p>
         </div>
         <p class="group rise d4" style="margin-top:22px"><span class="k2">2</span>Checked in code on every turn</p>
         <div class="tiles" style="margin-top:0">
           <div class="card tile rise d4"><div class="k">8 / 8</div><div class="l">Deterministic checks pass</div><div class="s">budget, age, citations, spoken length…</div></div>
           <div class="card tile rise d4"><div class="k">7 / 7</div><div class="l">Fault-injection cases pass</div><div class="s">wrong product, $0.99 price, planted instructions</div></div>
-          <div class="card tile rise d5"><div class="k">32 / 32</div><div class="l">Answers fully cited</div><div class="s">no phantom citations</div></div>
-          <div class="card tile warn rise d5"><div class="k">18.9 s</div><div class="l">p95 latency (target 15 s)</div><div class="s">p50 8.4 s · not met yet</div></div>
+          <div class="card tile rise d5"><div class="k">31 / 31</div><div class="l">Answers fully cited</div><div class="s">no phantom citations</div></div>
+          <div class="card tile rise d5"><div class="k">14.5 s</div><div class="l">p95 latency (target 15 s)</div><div class="s">p50 7.0 s · target met</div></div>
         </div>
       </div>
     </div>
