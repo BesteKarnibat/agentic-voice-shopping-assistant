@@ -1,6 +1,6 @@
 # Data preprocessing and indexing
 
-**Owner:** Akshaj · **Branch:** `feature/rag` · **Status:** final
+**Owner:** Akshaj · **Branch:** `feature/rag` · **Status:** done
 **Code:** [../../rag/](../../rag/) (`preprocess.py`, `build_index.py`, `search.py`, `texts.py`), settings in [../../config/retrieval.py](../../config/retrieval.py) · **Contract:** `RagSearchInput` / `RagProduct` in [../../contracts/tool_schemas.py](../../contracts/tool_schemas.py)
 
 ## 1. Dataset
@@ -67,7 +67,7 @@ No match returns an empty list, never an exception; a blank query or `min_price`
 
 ## 7. Retrieval evaluation
 Commands: `uv run doit rag_test rag_smoke_test rag_eval rag_sample_eval`.
-- **Tests (97):** parsers, data quality, index contents, search behaviour (including 300 random filter combinations checked against the parquet), the relevance-score hint for specific requests, and compatibility with the shared contracts and `AgentState`.
+- **Tests (101):** parsers, data quality, index contents, search behaviour (including 300 random filter combinations checked against the parquet), the relevance-score hint for specific requests, and compatibility with the shared contracts and `AgentState`.
 - **Query sets:** [eval_queries.json](../../rag/eval/eval_queries.json) (34: 16 known-item, 8 constraint, 10 edge cases), [heldout_queries.json](../../rag/eval/heldout_queries.json) (12 known-item), and a 600-product random sample with generated queries ([random_sample_eval.py](../../rag/eval/random_sample_eval.py), seed 42). Hits are exact `doc_id` matches, so near-duplicate listings count as misses.
 
 | Measure | Before (MiniLM, hybrid 0.3, no reranker) | **Final** |
