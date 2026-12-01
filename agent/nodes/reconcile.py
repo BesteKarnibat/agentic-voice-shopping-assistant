@@ -52,11 +52,26 @@ def _is_marketplace(web: dict) -> bool:
     return any(domain == d or domain.endswith("." + d) for d in cfg.MARKETPLACE_DOMAINS)
 
 
+_NOT_NEW_RE = re.compile(r"\b(" + "|".join(cfg.NOT_NEW_LISTING_PATTERNS) + r")\b", re.I)
+_MODEL_NUMBER_RE = re.compile(r"(?<![\d.,$])\d{4,6}(?![\d.,])")
+_YEAR_RE = re.compile(r"(19|20)\d\d")
+
+
+def _model_numbers(title: str | None) -> set[str]:
+    """4-6 digit numbers in a title (set numbers like 10264, piece counts), not years like 2019."""
+    return {n for n in _MODEL_NUMBER_RE.findall(title or "") if not _YEAR_RE.fullmatch(n)}
+
+
 def _match(product: dict, web: dict) -> tuple[str, float]:
+    if _NOT_NEW_RE.search(f"{web.get('title') or ''} {urlsplit(web.get('url') or '').path}"):
+        return "none", 0.0  # used, defective or incomplete listing: its price isn't the product's price
     sku = (product.get("sku") or "").lower()
     haystack = " ".join([web.get("url", ""), web.get("title", ""), web.get("snippet", "")]).lower()
     if sku and len(sku) >= 6 and sku in haystack:
         return "sku", 1.0
+    cat_numbers, web_numbers = _model_numbers(product["title"]), _model_numbers(web.get("title"))
+    if cat_numbers and web_numbers and not cat_numbers & web_numbers:
+        return "none", 0.0  # different set numbers (Taj Mahal 10256 vs Corner Garage 10264)
     cat_words = _distinctive(product["title"], product.get("brand"))
     if not cat_words:
         return "none", 0.0
