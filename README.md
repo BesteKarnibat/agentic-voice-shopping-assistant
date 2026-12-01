@@ -1,12 +1,11 @@
 # 🎙️ Ask the Toy Shelf
 
-> Voice-to-voice shopping assistant for toys and games. Ask out loud and it answers out loud, grounded in a private
-> Amazon catalog (RAG) and live web results, both served through one MCP server and orchestrated as a LangGraph
-> workflow of specialized agents (Router, Planner, Answerer, Critic). Every product fact cites a catalog `doc_id` or a
-> web URL.
+> Voice-to-voice shopping assistant for toys and games. Ask out loud and it answers out loud. It searches a private
+> catalog and, when you ask for current prices or stock, the live web. Both are served through one MCP server, and a LangGraph workflow of specialized agents (Router, Planner, Answerer, Critic) orchestrates the answer. Every product fact cites a catalog `doc_id` or a web URL. It respects age grades, repeats only the safety warnings a listing states, and refuses unsafe requests.
+
+**Catalog**: Toys & Games part of the Amazon Product Dataset 2020, 6,662 products
 
 ![The Streamlit UI: chat with the microphone on the left, evidence and evaluation panel on the right](docs/images/ui-screenshot.png)
-<!-- TODO: replace with a demo GIF (keep it under ~10 MB). -->
 
 Final project for Generative AI at the University of Chicago.
 
@@ -25,11 +24,11 @@ Final project for Generative AI at the University of Chicago.
 
 ### Requirements
 
-- [**uv**](https://docs.astral.sh/uv/), which installs Python 3.12 for you (pinned in `.python-version`), and **git**.
+- **[uv](https://docs.astral.sh/uv/)**, which installs Python 3.12 for you (pinned in `.python-version`), and **git**.
 - API keys: **OpenAI** (LLM nodes and the spoken reply), **Serper** (`web.search`), and a **Kaggle** token (one-time
-  data download).
+data download).
 - About 3 GB of disk (Python packages plus the embedding and Whisper models) and a browser with microphone access.
-  No ffmpeg or Docker needed.
+No ffmpeg or Docker needed.
 
 ### Installation
 
@@ -97,7 +96,9 @@ flowchart LR
   finalize -- spoken summary --> tts[TTS] --> speaker((Voice out))
 ```
 
-1. **Whisper** turns speech into text. The last two turns are added so follow-ups make sense.
+1. **Whisper** turns speech into text. Before the agent runs, `run_turn()` ([app/pipeline.py](app/pipeline.py)) adds
+   the last two turns of the chat to the transcript ([agent/history.py](agent/history.py)), so follow-ups like "which
+   one is cheapest?" make sense.
 2. The **Router** works out the intent, the constraints (budget, age, ...) and whether the request is safe.
 3. The **Planner** chooses the tools: the catalog for product facts, the web only for current price, stock, or facts
    the 2020 catalog doesn't have.
@@ -114,7 +115,7 @@ The LLM is set in config, not code: `LLM_PROVIDER=openai` (default) or `anthropi
 |---|---|---|---|
 | Data and RAG | [rag/](rag/) | [data-rag.md](docs/components/data-rag.md) | Akshaj ([akshaj23](https://github.com/akshaj23)) |
 | MCP server | [mcp_server/](mcp_server/) | [mcp.md](docs/components/mcp.md) | Juan ([juan-de-haro](https://github.com/juan-de-haro)) |
-| LangGraph agent | [agent/](agent/) | [langgraph.md](docs/components/langgraph.md) | Devanshu ([Devanshu1503](https://github.com/Devanshu1503)) |
+| LangGraph (Router, Planner, Retriever, Reconcile, integration) | [agent/](agent/) | [langgraph.md](docs/components/langgraph.md) | Devanshu ([Devanshu1503](https://github.com/Devanshu1503)) |
 | Voice and UI | [asr/](asr/), [tts/](tts/), [app/](app/) | [voice-ui.md](docs/components/voice-ui.md) | Alekhya ([alekhyasuma](https://github.com/alekhyasuma)) |
 | Answerer, Critic, guardrails, evaluation | [agent/nodes/](agent/nodes/), [eval/](eval/) | [safety.md](docs/components/safety.md), [evaluation.md](docs/components/evaluation.md) | Beste ([BesteKarnibat](https://github.com/BesteKarnibat)) |
 
@@ -160,7 +161,7 @@ injection and tool selection, scored by an LLM jury (Claude Haiku 5.5). Final ru
 | Task success | 19% | 46% (76% before the consistency penalty) |
 | Deterministic checks (citations, budget, age, ...) | | 8 of 8 pass |
 | Fault injection (bad tool results) | | 7 of 7 pass |
-| Latency p50 / p95 | | 8.4 s / 19.0 s |
+| Latency p50 / p95 | | 8.4 s / 18.9 s |
 
 Full results, methodology and failure analysis: [docs/components/evaluation.md](docs/components/evaluation.md).
 
