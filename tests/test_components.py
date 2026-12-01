@@ -159,6 +159,83 @@ def test_price_labels_in_notes():
     assert no_live["note"] == "Price: $15.59 catalog price (2020)."
 
 
+# Live run, Nov 30: "current price of a LEGO Classic set".
+CORNER_GARAGE = {"doc_id": "lg1", "sku": "B07NDVHWWL", "brand": "LEGO", "price": 199.99,
+                 "title": "LEGO Creator Expert Corner Garage 10264 Building Kit, New 2019 (2569 Pieces)"}
+TAJ_MAHAL = {"doc_id": "lg2", "sku": "B0784P9LQV", "brand": "LEGO", "price": 369.07,
+             "title": "LEGO Creator Expert Taj Mahal 10256 Building Kit and Architecture Model, Big Set for Adults (5923 Pieces)"}
+AMAZON_GARAGE = {"title": "LEGO Creator Expert Corner Garage 10264 Building Kit (2569 Pieces)", "source_domain": "amazon.com",
+                 "url": "https://www.amazon.com/LEGO-Creator-Expert-Corner-Building/dp/B07JM13DVC",
+                 "snippet": "LEGO Creator Expert Corner Garage", "price": 189.99, "availability": "unknown"}
+WALMART_DEFECTS = {"title": "LEGO Creator Expert Corner Garage 10264 Building Set with defectsl", "source_domain": "walmart.com",
+                   "url": "https://www.walmart.com/ip/LEGO-Creator-Expert-Corner-Garage-10264-Building-Set-with-defects/7",
+                   "snippet": "current price $349.49", "price": 349.49, "availability": "unknown"}
+
+
+def test_different_set_numbers_never_match():
+    r = reconcile_product(TAJ_MAHAL, [AMAZON_GARAGE], prefer_live=True)
+    assert r["match_method"] == "none" and r["live_url"] is None and r["chosen_price"] == 369.07
+
+
+def test_same_set_number_still_matches_despite_piece_counts_and_years():
+    r = reconcile_product(CORNER_GARAGE, [AMAZON_GARAGE], prefer_live=True)
+    assert r["match_method"] == "brand_title" and r["live_price"] == 189.99
+
+
+@pytest.mark.parametrize("title", [
+    "LEGO Creator Expert Corner Garage 10264 Building Set with defectsl",  # the live title, cut off
+    "LEGO Creator Expert Corner Garage 10264 Building Set with defects",
+    "LEGO Corner Garage 10264 - Used, Complete",
+    "LEGO Corner Garage 10264 Refurbished",
+    "LEGO Corner Garage 10264 Open Box",
+    "Lot of LEGO Corner Garage 10264 bricks",
+    "LEGO Corner Garage 10264 manual only",
+    "LEGO Corner Garage 10264 for parts",
+])
+def test_used_or_defective_listings_are_skipped(title):
+    listing = {**WALMART_DEFECTS, "title": title, "url": "https://www.walmart.com/ip/LEGO-Corner-Garage/7"}
+    r = reconcile_product(CORNER_GARAGE, [listing], prefer_live=True)
+    assert r["match_method"] == "none" and r["chosen_price"] == 199.99 and r["price_source"] == "catalog"
+
+
+def test_defect_in_url_slug_is_enough():
+    r = reconcile_product(CORNER_GARAGE, [{**WALMART_DEFECTS, "title": "LEGO Creator Expert Corner Garage 10264"}],
+                          prefer_live=True)
+    assert r["match_method"] == "none"
+
+
+def test_used_inside_a_word_is_not_a_used_listing():
+    clean = {**AMAZON_GARAGE, "title": "LEGO Corner Garage 10264, focused build, unused stickers included"}
+    assert reconcile_product(CORNER_GARAGE, [clean], prefer_live=True)["match_method"] != "none"
+
+
+def test_defective_listing_loses_to_a_clean_one():
+    from agent.nodes.reconcile import assign_listings
+    chosen = assign_listings([CORNER_GARAGE], [{**WALMART_DEFECTS, "title": "LEGO Creator Expert Corner Garage 10264 Building Set with defectsl"},
+                                               AMAZON_GARAGE])
+    assert chosen[0]["url"] == AMAZON_GARAGE["url"]
+
+
+@pytest.mark.parametrize("web_query,constraints,expected", [
+    # Live run: brand is the manufacturer only, so "Monopoly" lives in the model's web_query, not the constraints.
+    ("Monopoly board game", {"category": "board game"}, "Monopoly board game"),
+    ("Melissa & Doug wooden puzzles current price", {"brand": "Melissa & Doug", "category": "wooden puzzle"},
+     "Melissa & Doug wooden puzzles"),
+    ("Crayola Dough, 3 lbs, red current price and stock", {"brand": "Crayola"}, "Crayola Dough 3 lbs red"),
+    (None, {"brand": "Melissa & Doug", "category": "wooden puzzle", "preferences": ["educational"]},
+     "Melissa & Doug wooden puzzle educational"),
+    (None, {}, "Is Monopoly in stock right now and how much is it?"),
+])
+def test_empty_rag_query_is_never_the_raw_sentence_when_better_is_known(monkeypatch, web_query, constraints, expected):
+    import agent.nodes.planner as planner
+    from agent.schemas import PlannerDraft
+    draft = PlannerDraft(rag_query="", use_web=True, web_query=web_query, reasoning="price check")
+    monkeypatch.setattr(planner, "invoke_structured", lambda *a, **k: (draft, {}))
+    state = {"transcript": "Is Monopoly in stock right now and how much is it?", "intent": "price_check",
+             "constraints": constraints, "step_log": []}
+    assert planner.planner_node(state)["plan"]["rag_query"] == expected
+
+
 # ---------------------------------------------------------------- Critic loop (#17)
 
 def test_route_after_critic():

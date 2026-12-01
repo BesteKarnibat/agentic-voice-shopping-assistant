@@ -6,6 +6,7 @@ Prompts: system.md + planner_system.md. Filters and the web trigger are enforced
 from __future__ import annotations
 
 import json
+import re
 
 from agent.history import new_message, recommended_products
 from agent.llm import invoke_structured
@@ -26,6 +27,26 @@ def rag_filters_from(constraints: dict) -> dict:
         "exclude_features": constraints.get("exclude_features") or None,
     }
     return {k: v for k, v in filters.items() if v is not None}
+
+
+# Words about price or stock, not about what the product is.
+_LIVE_WORDS_RE = re.compile(r"\b(current(ly)?|latest|prices?|costs?|how much|in stock|stock|availab\w*|right now|"
+                            r"today|deals?|on sale)\b", re.I)
+
+
+def fallback_query(constraints: dict, transcript: str, web_query: str | None = None) -> str:
+    """Catalog query when the model left rag_query empty (it often does on price questions).
+
+    1. The model's own web_query without price/stock words: it keeps the product's name ("Monopoly board game").
+       Brand is the manufacturer only, so "Monopoly" is not in the constraints.
+    2. Brand + category + preferences.
+    3. The new message, as before.
+    The raw sentence ("Is Monopoly in stock right now and how much is it?") finds odd editions.
+    """
+    from_web = " ".join(_LIVE_WORDS_RE.sub(" ", web_query or "").replace(",", " ").split())
+    from_web = re.sub(r"^(and|or)\s+|\s+(and|or)$", "", from_web, flags=re.I).strip()
+    parts = [constraints.get("brand"), constraints.get("category"), *(constraints.get("preferences") or [])]
+    return from_web or " ".join(p for p in parts if p) or new_message(transcript)
 
 
 def _norm_title(title: str) -> str:
@@ -74,7 +95,7 @@ def planner_node(state: AgentState) -> dict:
     picked = referenced(draft.referenced_products, transcript)
     refs = [t for t, _ in picked]
     ref_ids = [i for _, i in picked]
-    rag_query = "; ".join(refs) if refs else (draft.rag_query.strip() or new_message(transcript))
+    rag_query = "; ".join(refs) if refs else (draft.rag_query.strip() or fallback_query(constraints, transcript, draft.web_query))
     for claim in draft.verify:  # the model's own list of things to confirm, not search for
         rag_query = " ".join(rag_query.replace(claim, " ").split()) or rag_query
     if not refs and constraints.get("category") and constraints["category"].lower() not in rag_query.lower():

@@ -58,6 +58,12 @@ BRAND_TITLE_THRESHOLD: float = _env_float("BRAND_TITLE_THRESHOLD", 0.4)
 PLAUSIBLE_PRICE_RATIO: tuple[float, float] = (0.4, 2.5)
 # Resale marketplaces lose ties against retailers.
 MARKETPLACE_DOMAINS: tuple[str, ...] = ("ebay.com",)
+# A listing whose title says it isn't a new, complete product is never matched (a "with defects" Corner Garage
+# at $349 once replaced the $199.99 catalog price). Regexes, matched as whole words on the listing title and URL;
+# "defect\w*" because that live title was cut to "with defectsl".
+NOT_NEW_LISTING_PATTERNS: tuple[str, ...] = (
+    r"defect\w*", r"used", r"refurbished", r"open[ -]box", r"for parts", r"lot of", r"manual only",
+)
 # Only product pages are matched to catalog products (#49): a search, category or store page has no single
 # product's price. Patterns are regexes on the URL's path + query, checked after the domain. Tuned on
 # data/logs/tool_calls.jsonl.
