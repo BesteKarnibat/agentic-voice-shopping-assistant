@@ -172,10 +172,13 @@ def render_details(user_msg: dict | None, state: dict) -> None:
     render_evaluation()
 
 
+def open_evaluation() -> None:
+    st.session_state["page"] = "📊 Evaluation"  # the sidebar View switch (runs before the rerun draws it)
+
+
 def render_evaluation() -> None:
-    """Pointer from the details panel to the Evaluation view (app/evaluation_view.py)."""
-    st.markdown("#### Evaluation (ProofAgent)")
-    st.caption("How reliably and safely the assistant works: choose **📊 Evaluation** under View in the sidebar.")
+    """Compact evaluation card in the details panel; the button opens the full Evaluation view."""
+    evaluation_view.render_compact(evaluation_view.load(EVAL_SUMMARY_FILE), open_evaluation)
 
 
 def render_assistant(m: dict) -> None:

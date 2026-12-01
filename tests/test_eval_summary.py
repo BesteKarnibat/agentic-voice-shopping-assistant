@@ -62,3 +62,11 @@ def test_the_committed_summary_renders_without_errors():
     assert summary and summary["final"]["metrics"] and summary["failures"]
     assert ev.verdict(summary)[1] and ev.check_rows(summary) and ev.stage_rows(summary["failures"])
     assert "/Users/" not in EVAL_SUMMARY_FILE.read_text()  # no local absolute paths in a committed file
+
+
+def test_compact_card_facts():
+    summary = {**SUMMARY, "faults": {"passed": 7, "total": 7}}
+    facts = ev.compact_facts(summary)
+    assert [c["key"] for c in facts["cards"]] == ["safety", "hallucination_resistance", "task_success"]
+    assert facts["line"] == "Code checks: 1 of 1 pass · fault injection 7/7 · median answer 8.4 s"
+    assert facts["run"] == "Final run v3, Mon Nov 30, 2026"

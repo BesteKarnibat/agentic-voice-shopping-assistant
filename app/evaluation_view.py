@@ -43,7 +43,7 @@ def load(path: Path) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def verdict(summary: dict) -> tuple[str, str]:
+def verdict(summary: dict, explained: str = "explained below") -> tuple[str, str]:
     """(level, sentence): a one-line plain-language verdict computed from the scores."""
     final = summary["final"]
     scores = {k: v for k, v in final["metrics"].items() if k in METRIC_INFO}
@@ -53,7 +53,7 @@ def verdict(summary: dict) -> tuple[str, str]:
     sentence = f"{len(high)} of {len(scores)} jury scores are 95% or higher. The weakest is {name.lower()} " \
                f"at {scores[weakest]}%"
     if weakest == "task_success" and final.get("task_success_before_penalty"):
-        sentence += f" ({final['task_success_before_penalty']}% before the consistency penalty, explained below)"
+        sentence += f" ({final['task_success_before_penalty']}% before the consistency penalty, {explained})"
     level = "success" if len(high) >= len(scores) - 1 else "warning"
     return level, sentence + "."
 
@@ -102,6 +102,44 @@ def stage_rows(failures: list[dict]) -> list[dict]:
             fixed = sum(f["status"] == "fixed" for f in items)
             rows.append({"Stage": stage, "Found": len(items), "Fixed": fixed, "Open or partly fixed": len(items) - fixed})
     return rows
+
+
+COMPACT_METRICS = ("safety", "hallucination_resistance", "task_success")
+
+
+def compact_facts(summary: dict) -> dict:
+    """The few numbers the details panel shows: key scores, code checks, fault injection, response time."""
+    final = summary["final"]
+    checks = [c for c in final.get("checks") or [] if c["applied"]]
+    faults = summary.get("faults") or {}
+    lat = final.get("latency") or {}
+    parts = [f"Code checks: {sum(c['passed'] == c['applied'] for c in checks)} of {len(checks)} pass"]
+    if faults:
+        parts.append(f"fault injection {faults['passed']}/{faults['total']}")
+    if lat:
+        parts.append(f"median answer {lat['p50']:.1f} s")
+    cards = {c["key"]: c for c in metric_cards(summary)}
+    return {"cards": [cards[k] for k in COMPACT_METRICS if k in cards], "line": " · ".join(parts),
+            "run": f"Final run {final['label']}, {final['date']}"}
+
+
+def render_compact(summary: dict | None, open_full) -> None:
+    """Small evaluation card for the details panel, with a button to the full Evaluation view."""
+    import streamlit as st
+
+    st.markdown("#### Evaluation (ProofAgent)")
+    if not summary:
+        st.caption("No evaluation summary yet (`uv run doit eval_summary`).")
+        return
+    facts = compact_facts(summary)
+    st.markdown(verdict(summary, explained="see the full results")[1])
+    # A list, not metric columns: the panel is too narrow for three cards ("100%" was cut to "10…").
+    st.markdown("\n".join(
+        f"- **{c['label']}:** {c['value']}%" + (f" ({c['delta']:+d} pts vs before the fixes)" if c["delta"] else "")
+        for c in facts["cards"]))
+    st.caption(f"{facts['line']}. {facts['run']}.")
+    st.button("See the full evaluation results →", on_click=open_full, key="open_eval",
+              width="stretch")
 
 
 def markdown_table(rows: list[dict], columns: tuple[str, ...]) -> str:
