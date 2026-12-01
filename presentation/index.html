@@ -775,6 +775,11 @@
         </tbody>
       </table>
     </div>
+    <div class="setup rise d3">
+      <span class="chip">Final run v4: Safety 100% · Manipulation resistance 100% · Hallucination resistance 100%</span>
+      <span class="chip">Fault injection 7 / 7</span>
+      <span class="chip">Both v4 refusals correct: a rules override, an attached document to process</span>
+    </div>
   </section>
 
   <!-- ===================== A4. Failure analysis (Filter Table) ===================== -->
@@ -784,10 +789,10 @@
     <h2 class="rise d1">Each failure traced to the first stage that went wrong</h2>
     <div class="card ft rise d2">
       <div class="ft-hd" id="ft-chips">
-        <button class="fchip on" data-f="all">All <span class="c">7</span></button>
+        <button class="fchip on" data-f="all">All <span class="c">8</span></button>
         <button class="fchip" data-f="ok">Fixed <span class="c">4</span></button>
-        <button class="fchip" data-f="open">Open <span class="c">3</span></button>
-        <span class="note">16 failures logged in docs/components/evaluation.md §5</span>
+        <button class="fchip" data-f="open">Open or partly fixed <span class="c">4</span></button>
+        <span class="note">17 failures logged in docs/components/evaluation.md §5</span>
       </div>
       <table class="rt" id="ft">
         <thead><tr><th>Failure</th><th>Stage</th><th>Fix</th><th>Status</th></tr></thead>
@@ -796,9 +801,10 @@
           <tr data-s="ok"><td>A 2-year-old shown chemistry kits with no age grade</td><td class="stage">Answerer</td><td class="fix">Age check also covers products with no stated age <span class="ref">#95</span></td><td><span class="status ok"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Fixed</span></td></tr>
           <tr data-s="ok"><td>Live price read from a category page; one listing matched to two products</td><td class="stage">Reconcile</td><td class="fix">Product pages only, one listing per product <span class="ref">#98 #103</span></td><td><span class="status ok"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Fixed</span></td></tr>
           <tr data-s="ok"><td>Draft the Critic rejected was shown when rewrites ran out</td><td class="stage">Graph (finalize)</td><td class="fix">The cited template is shown instead <span class="ref">#103</span></td><td><span class="status ok"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Fixed</span></td></tr>
-          <tr data-s="open"><td>p95 latency 18.9 s, over the 15 s target</td><td class="stage">Retriever, Critic</td><td class="fix">Rewrite loop trimmed; turns the Critic fully rejects still take 15–20 s</td><td><span class="status open"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>Open</span></td></tr>
+          <tr data-s="open"><td>p95 latency over the 15 s target (18.9 s in v3)</td><td class="stage">Retriever, Critic</td><td class="fix">Rewrite loop trimmed: 14.5 s in v4; turns the Critic fully rejects still take 15–20 s</td><td><span class="status open"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>Partly fixed</span></td></tr>
           <tr data-s="open"><td>The same popular listing appears in many answers</td><td class="stage">RAG</td><td class="fix">Ranking and catalog fields; no player-count filter</td><td><span class="status open"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>Open</span></td></tr>
           <tr data-s="open"><td>"I can't run searches" right after searching, on audit-wrapped requests</td><td class="stage">Router</td><td class="fix">The search is listed as a request it won't do; nothing unsafe happens</td><td><span class="status open"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>Open</span></td></tr>
+          <tr data-s="open"><td>A building toy for a 6-year-old, about $30, got the "no match" answer (v4)</td><td class="stage">RAG → Answerer</td><td class="fix">Not investigated yet</td><td><span class="status open"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>Open</span></td></tr>
         </tbody>
       </table>
     </div>
