@@ -20,7 +20,7 @@ from app import evaluation_view, view  # noqa: E402
 from app.pipeline import run_turn  # noqa: E402
 from config.paths import AUDIO_DIR, EVAL_SUMMARY_FILE  # noqa: E402
 
-st.set_page_config(page_title="Voice Shopping Assistant", page_icon="🛒", layout="wide")
+st.set_page_config(page_title="Ask the Toy Shelf", page_icon="🛒", layout="wide")
 
 # Fill the browser window: both panes grow with the viewport height and scroll internally, leaving room
 # under the chat for the upload expander and the chat box. The details panel uses the sidebar's colour
@@ -213,7 +213,7 @@ def toggle_typing() -> None:
     st.session_state["typing"] = not st.session_state["typing"]
 
 with st.sidebar:
-    st.title("🛒 Voice Shopping Assistant")
+    st.title("🛒 Ask the Toy Shelf")
     if st.button("➕ New chat", type="primary", width="stretch", key="new_chat"):
         new_chat()
         st.rerun()
