@@ -100,6 +100,8 @@
   .title-wrap h1 { font-size: 92px; letter-spacing: -.035em; }
   .title-wrap .lede { font-size: 28px; margin-top: 22px; }
   .team { margin-top: 56px; font-size: 19px; color: var(--ink-2); letter-spacing: .005em; }
+  .repo { display: inline-flex; align-items: center; gap: 10px; margin-top: 22px; font-family: var(--mono); font-size: 17px; color: var(--wood-ink); text-decoration: none; }
+  .repo svg { width: 20px; height: 20px; }
   .team span + span::before { content: "·"; margin: 0 12px; color: var(--muted); }
 
   .shelf-col { display: flex; flex-direction: column; align-items: center; gap: 22px; }
@@ -318,6 +320,10 @@
   .ln-cell span.s { display: block; font-size: 18px; color: var(--ink-2); margin-top: 4px; }
 
   /* ---------- appendix ---------- */
+  .tools-lg { gap: 14px; }
+  .tools-lg .chip { height: 48px; padding: 0 18px 0 10px; gap: 12px; font-size: 20px; }
+  .tools-lg .chip .ic { width: 28px; height: 28px; border-radius: 8px; font-size: 14px; }
+  .tools-lg .chip .meta { font-size: 17px; }
   .apx-tag { position: absolute; top: 28px; right: 72px; }
   .ctxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 22px; }
   .ctxgrid { gap: 18px; margin-top: 18px; }
@@ -350,6 +356,7 @@
         <h1 class="rise d1">Ask the Toy Shelf</h1>
         <p class="lede rise d2">A voice shopping assistant for toys and games.</p>
         <p class="team rise d3"><span>Akshaj</span><span>Alekhya</span><span>Beste</span><span>Devanshu</span><span>Juan</span></p>
+        <a class="repo rise d4" href="https://github.com/BesteKarnibat/agentic-voice-shopping-assistant" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>github.com/BesteKarnibat/agentic-voice-shopping-assistant</a>
       </div>
 
       <div class="shelf-col">
@@ -671,10 +678,9 @@
     <span class="badge k apx-tag">APPENDIX</span>
     <p class="eyebrow rise">A2 · MCP server and tool use · Juan</p>
     <h2 class="rise d1">Two tools, one contract, every call on the record</h2>
-    <div class="chips rise d2" style="margin-top:20px">
-      <span class="chip tool"><span class="ic rag">R</span>rag.search <span class="meta">product facts · cites doc_id</span></span>
-      <span class="chip tool"><span class="ic web">W</span>web.search <span class="meta">current price, stock, catalog gaps · cites URL</span></span>
-      <span class="chip">Retriever: up to 3 web lookups per request</span>
+    <div class="chips tools-lg rise d2" style="margin-top:22px">
+      <span class="chip tool"><span class="ic rag">R</span>rag.search <span class="meta">product facts, cites doc_id</span></span>
+      <span class="chip tool"><span class="ic web">W</span>web.search <span class="meta">current price, cites URL</span></span>
     </div>
     <div class="split">
       <div class="card rt rise d3">
@@ -689,7 +695,6 @@
             <tr><td>Source URL</td><td>always kept; results without a URL are dropped</td></tr>
             <tr><td>Logging</td><td>every call → <code>data/logs/tool_calls.jsonl</code></td></tr>
             <tr><td>Errors</td><td>an MCP <code>isError</code> result; the agent keeps going</td></tr>
-            <tr><td>Reconcile</td><td>product pages only · &gt;10% off = conflict · outside 0.4–2.5× = different listing</td></tr>
           </tbody>
         </table>
       </div>
