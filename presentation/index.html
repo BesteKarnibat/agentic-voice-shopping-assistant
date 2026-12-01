@@ -531,7 +531,7 @@
         <path d="M925 440 H882" marker-start="url(#ah)" marker-end="url(#ah)"/>
         <!-- router branch: refusal or clarifying question goes straight back -->
         <path class="dash" d="M550 170 V213" marker-end="url(#ah)"/>
-        <text x="558" y="196">unsafe · unclear</text>
+        <text x="558" y="196">unsafe · off-topic · unclear</text>
         <path class="dash" d="M550 335 V438"/>
         <text x="558" y="392">refusal or</text><text x="558" y="406">question</text>
         <!-- tool calls -->
@@ -542,12 +542,12 @@
 
       <div class="you">You<small>every turn</small></div>
       <div class="an" style="left:150px;top:50px;width:200px;height:120px"><div class="t">Whisper ASR</div><div class="d">Speech to text, runs locally</div></div>
-      <div class="an" style="left:150px;top:215px;width:200px;height:120px"><div class="t">Chat history</div><div class="d">Last 2 turns and the products shown</div></div>
+      <div class="an" style="left:150px;top:215px;width:200px;height:120px"><div class="t">Chat history</div><div class="d">Last 2 turns: goal, constraints, products shown (doc_ids)</div></div>
       <div class="an" style="left:150px;top:380px;width:200px;height:120px"><div class="t">Screen + voice</div><div class="d">Answer, table, citations; TTS reads a ~15 s summary</div></div>
       <div class="an" style="left:455px;top:50px;width:190px;height:120px"><div class="t">Router<span class="kind llm">LLM</span></div><div class="d">Intent, budget, age</div><div class="guard"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>Input guardrail</div></div>
-      <div class="an" style="left:690px;top:50px;width:190px;height:120px"><div class="t">Planner<span class="kind llm">LLM</span></div><div class="d">Catalog first; web only for current price or stock</div></div>
+      <div class="an" style="left:690px;top:50px;width:190px;height:120px"><div class="t">Planner<span class="kind llm">LLM</span></div><div class="d">Catalog first; web for current price, stock, or facts the 2020 catalog lacks</div></div>
       <div class="an" style="left:925px;top:50px;width:190px;height:120px"><div class="t">Retriever<span class="kind code">code</span></div><div class="d">Runs the plan, calls the tools</div></div>
-      <div class="an" style="left:455px;top:215px;width:190px;height:120px"><div class="t">Refuse · Clarify</div><div class="d">Unsafe, off-topic or vague requests</div><div class="guard"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>Fixed text, no tools</div></div>
+      <div class="an" style="left:455px;top:215px;width:190px;height:120px"><div class="t">Refuse · Clarify</div><div class="d">Unsafe, off-topic, vague</div><div class="guard"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>Fixed refusals; Router's question</div></div>
       <div class="an" style="left:925px;top:215px;width:190px;height:120px"><div class="t">Reconcile<span class="kind code">code</span></div><div class="d">Matches catalog to live listings, flags price changes</div></div>
       <div class="an" style="left:925px;top:380px;width:190px;height:120px"><div class="t">Answerer<span class="kind llm">LLM</span></div><div class="d">Cited answer and spoken summary</div></div>
       <div class="an" style="left:690px;top:380px;width:190px;height:120px"><div class="t">Critic<span class="kind llm">LLM</span></div><div class="d">Up to 2 rewrites, else a cited template</div><div class="guard"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>Output guardrail</div></div>
@@ -556,7 +556,7 @@
 
       <div class="arch-legend">
         <span><span class="sw"></span>Conversation loop</span>
-        <span><span class="kind llm">LLM</span>OpenAI or Anthropic, set in config</span>
+        <span><span class="kind llm">LLM</span>gpt-4.1 Router/Critic, gpt-4o-mini Planner/Answerer; swappable in config</span>
         <span><span class="kind code">code</span>No LLM</span>
         <span><span class="guard"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>Guardrail</span></span>
         <span class="sp"></span>
