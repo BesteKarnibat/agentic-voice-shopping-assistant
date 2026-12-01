@@ -321,21 +321,19 @@
   .ln-cell span.s { display: block; font-size: 18px; color: var(--ink-2); margin-top: 4px; }
 
   /* ---------- appendix ---------- */
-  .schema-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; margin-top: 22px; }
-  .sc { padding: 16px 18px; }
-  .sc-hd { display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--ink-2); padding-bottom: 12px; border-bottom: 1px solid var(--line-2); }
-  .sc-hd .chip { height: 40px; font-size: 18px; padding: 0 14px 0 8px; gap: 10px; }
-  .sc-hd .chip .ic { width: 24px; height: 24px; border-radius: 7px; font-size: 12px; }
-  .io { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 10px; }
-  .io.one { grid-template-columns: 1fr; gap: 10px; }
-  .io h5 { margin: 0 0 4px; font-size: 13.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--wood-ink); }
-  .sf { display: grid; grid-template-columns: minmax(0, 1.5fr) 70px minmax(0, 1.4fr); gap: 8px; align-items: baseline; padding: 4.5px 0; border-bottom: 1px solid var(--line-2); font-size: 14.5px; line-height: 1.3; }
-  .sf .sf-n { font-family: var(--mono); font-size: 14px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-  .sf .sf-t { font-family: var(--mono); font-size: 12.5px; color: var(--wood-ink); }
-  .sf .sf-d { color: var(--muted); }
-  .sf.sub { padding-left: 12px; border-left: 2px solid var(--wood-t); }
-  .sf-lbl { margin-top: 8px; padding: 3px 0; font-size: 13.5px; font-weight: 600; color: var(--ink-2); font-family: var(--mono); }
-  .sc-foot { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .mcp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
+  .mcp-col { padding: 16px 22px 10px; }
+  .mcp-hd { display: flex; align-items: center; justify-content: space-between; height: 40px; padding-bottom: 10px; box-sizing: content-box; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+  .mcp-note { font-size: 13.5px; color: var(--muted); }
+  .mv, .mc { display: grid; gap: 12px; align-items: start; padding: 8.5px 0; border-bottom: 1px solid var(--line-2); }
+  .mv:last-child, .mc:last-child { border-bottom: 0; }
+  .mv { grid-template-columns: 22px 1fr; }
+  .mc { grid-template-columns: 96px 1fr; }
+  .mv b, .mc b { display: block; font-size: 16px; letter-spacing: -.005em; }
+  .mv div span, .mc div span { display: block; font-size: 14px; color: var(--ink-2); margin-top: 2px; line-height: 1.35; }
+  .ok-ic { width: 22px; height: 22px; border-radius: 50%; background: var(--green-t); color: var(--green); display: grid; place-items: center; margin-top: 1px; }
+  .ok-ic svg { width: 12px; height: 12px; }
+  .mc-k { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--wood-ink); padding-top: 3px; }
   .tools-lg { gap: 14px; }
   .tools-lg .chip { height: 48px; padding: 0 18px 0 10px; gap: 12px; font-size: 20px; }
   .tools-lg .chip .ic { width: 28px; height: 28px; border-radius: 8px; font-size: 14px; }
@@ -691,69 +689,19 @@
     </div>
   </section>
 
-  <!-- ===================== A2. MCP tool schemas (input and output of each tool) ===================== -->
+  <!-- ===================== A2. MCP server: what was verified, and the design choices ===================== -->
   <section class="slide" data-id="A2" data-budget="0" data-appendix>
     <span class="badge k apx-tag">APPENDIX</span>
-    <p class="eyebrow rise">A2 · MCP tool schemas · Juan</p>
-    <h2 class="rise d1">What each tool receives and returns</h2>
-    <div class="schema-grid">
-      <div class="card sc rise d2">
-        <div class="sc-hd"><span class="chip tool"><span class="ic rag">R</span>rag.search</span><span>Private catalog: product facts, cites <code>doc_id</code></span></div>
-        <div class="io">
-          <div><h5>Input</h5><div class="sf"><span class="sf-n">query</span><span class="sf-t">str</span><span class="sf-d">what to find</span></div><div class="sf"><span class="sf-n">top_k</span><span class="sf-t">int</span><span class="sf-d">default 5, max 20</span></div><div class="sf"><span class="sf-n">category?</span><span class="sf-t">str</span><span class="sf-d">e.g. "board games"</span></div><div class="sf"><span class="sf-n">brand?</span><span class="sf-t">str</span><span class="sf-d">speech-tolerant</span></div><div class="sf"><span class="sf-n">min_price?</span><span class="sf-t">float</span><span class="sf-d">USD</span></div><div class="sf"><span class="sf-n">max_price?</span><span class="sf-t">float</span><span class="sf-d">USD</span></div><div class="sf"><span class="sf-n">child_age_years?</span><span class="sf-t">float</span><span class="sf-d">drops toys rated older</span></div><div class="sf"><span class="sf-n">exclude_features?</span><span class="sf-t">list[str]</span><span class="sf-d">e.g. "small parts"</span></div><div class="sf"><span class="sf-n">min_rating?</span><span class="sf-t">float</span><span class="sf-d">not applied: no ratings</span></div></div>
-          <div><h5>Output</h5><div class="sf"><span class="sf-n">query</span><span class="sf-t">str</span><span class="sf-d">echo of the request</span></div><div class="sf"><span class="sf-n">filters_applied</span><span class="sf-t">dict</span><span class="sf-d">what was applied, or why not</span></div><div class="sf"><span class="sf-n">took_ms</span><span class="sf-t">int</span><span class="sf-d">search time</span></div><div class="sf-lbl">results[]: one per product</div><div class="sf sub"><span class="sf-n">doc_id</span><span class="sf-t">str</span><span class="sf-d">stable citation ID</span></div><div class="sf sub"><span class="sf-n">title</span><span class="sf-t">str</span><span class="sf-d"></span></div><div class="sf sub"><span class="sf-n">sku?</span><span class="sf-t">str</span><span class="sf-d">Amazon ASIN</span></div><div class="sf sub"><span class="sf-n">brand? · category?</span><span class="sf-t">str</span><span class="sf-d"></span></div><div class="sf sub"><span class="sf-n">price?</span><span class="sf-t">float</span><span class="sf-d">2020 catalog, USD</span></div><div class="sf sub"><span class="sf-n">rating?</span><span class="sf-t">float</span><span class="sf-d">always empty: no data</span></div><div class="sf sub"><span class="sf-n">min_age_years?</span><span class="sf-t">float</span><span class="sf-d">empty = not stated</span></div><div class="sf sub"><span class="sf-n">max_age_years?</span><span class="sf-t">float</span><span class="sf-d">if stated</span></div><div class="sf sub"><span class="sf-n">safety_warnings?</span><span class="sf-t">list[str]</span><span class="sf-d">as the listing states</span></div><div class="sf sub"><span class="sf-n">features_snippet?</span><span class="sf-t">str</span><span class="sf-d">evidence text</span></div><div class="sf sub"><span class="sf-n">score</span><span class="sf-t">float</span><span class="sf-d">relevance, 0 to 1</span></div></div>
-        </div>
+    <p class="eyebrow rise">A2 · MCP server · Juan</p>
+    <h2 class="rise d1">The MCP server works, and here is why it's built this way</h2>
+    <div class="mcp-grid">
+      <div class="card mcp-col rise d2">
+        <div class="mcp-hd"><span class="group" style="margin:0">Verified on the live server</span><span class="status ok"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>21 / 21 checks pass</span></div>
+        <div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Two tools, one server</b><span><code>list_tools</code> returns exactly <code>rag.search</code> and <code>web.search</code></span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Input and output schemas</b><span>both tools advertise JSON schemas from one Pydantic contract</span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Rate limit</b><span>the 31st call within 60 s is blocked, then the window frees up</span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>TTL cache</b><span>a repeated query comes back <code>cached: true</code>; entries expire after 300 s</span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Source URL on every result</b><span>in this run and in all 47 logged web results</span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Hybrid retrieval with <code>doc_id</code></b><span><code>max_price: 20</code> and <code>child_age_years: 3</code> respected; every result has a <code>doc_id</code></span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Logging</b><span>one line per call: timestamp, tool, request, response, error, duration</span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Domain restriction</b><span>walmart.com and its subdomains pass; ebay.com is dropped</span></div></div><div class="mv"><span class="ok-ic"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Errors handled</b><span>an unknown tool returns <code>isError</code>, and the server keeps answering</span></div></div>
       </div>
-      <div class="card sc rise d3">
-        <div class="sc-hd"><span class="chip tool"><span class="ic web">W</span>web.search</span><span>Live web: current price, cites URL</span></div>
-        <div class="io one">
-          <div><h5>Input</h5><div class="sf"><span class="sf-n">query</span><span class="sf-t">str</span><span class="sf-d">e.g. "LEGO 11001 price"</span></div><div class="sf"><span class="sf-n">max_results</span><span class="sf-t">int</span><span class="sf-d">5 by default, at most 10</span></div></div>
-          <div><h5>Output</h5><div class="sf"><span class="sf-n">query</span><span class="sf-t">str</span><span class="sf-d">echo of the request</span></div><div class="sf"><span class="sf-n">provider</span><span class="sf-t">str</span><span class="sf-d">"serper"</span></div><div class="sf"><span class="sf-n">cached</span><span class="sf-t">bool</span><span class="sf-d">true = from the 5-min cache</span></div><div class="sf"><span class="sf-n">retrieved_at</span><span class="sf-t">datetime</span><span class="sf-d">when the search ran</span></div><div class="sf-lbl">results[]: one per allowed result</div><div class="sf sub"><span class="sf-n">url</span><span class="sf-t">str</span><span class="sf-d">source link, always present</span></div><div class="sf sub"><span class="sf-n">title · snippet</span><span class="sf-t">str</span><span class="sf-d"></span></div><div class="sf sub"><span class="sf-n">source_domain</span><span class="sf-t">str</span><span class="sf-d">e.g. "walmart.com"</span></div><div class="sf sub"><span class="sf-n">price?</span><span class="sf-t">float</span><span class="sf-d">first $ in the snippet</span></div><div class="sf sub"><span class="sf-n">availability?</span><span class="sf-t">str</span><span class="sf-d">in_stock · out_of_stock · unknown</span></div></div>
-        </div>
-      </div>
-    </div>
-    <p class="sc-foot rise d4"><code>name?</code> = optional · Schemas are the Pydantic models in <code>contracts/tool_schemas.py</code>, advertised by <code>list_tools</code> and exported to <code>contracts/tool_schemas.json</code></p>
-  </section>
-
-  <!-- ===================== A2b. MCP server controls (Records Table + Code Block) ===================== -->
-  <section class="slide" data-id="A2b" data-budget="0" data-appendix>
-    <span class="badge k apx-tag">APPENDIX</span>
-    <p class="eyebrow rise">A2b · MCP server controls · Juan</p>
-    <h2 class="rise d1">Two tools, one contract, every call on the record</h2>
-    <div class="split" style="margin-top:30px">
-      <div class="card rt rise d3">
-        <table class="kv">
-          <thead><tr><th>Control</th><th>How it works</th></tr></thead>
-          <tbody>
-            <tr><td>Transport</td><td>stdio; the agent launches the server as a subprocess</td></tr>
-            <tr><td>Discovery</td><td><code>list_tools</code> built from the <code>TOOLS</code> registry in <code>contracts/tool_schemas.py</code></td></tr>
-            <tr><td>Rate limit</td><td>30 Serper calls per 60 s (cache hits are free)</td></tr>
-            <tr><td>TTL cache</td><td>300 s</td></tr>
-            <tr><td>Domains</td><td>15 retailers and brand stores; eBay left out (resale prices)</td></tr>
-            <tr><td>Source URL</td><td>always kept; results without a URL are dropped</td></tr>
-            <tr><td>Logging</td><td>every call → <code>data/logs/tool_calls.jsonl</code></td></tr>
-            <tr><td>Errors</td><td>an MCP <code>isError</code> result; the agent keeps going</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="rise d4">
-        <div class="codeblock">
-          <div class="codeblock-hd"><span>data/logs/tool_calls.jsonl</span><span>Nov 25 · 1,428 ms</span></div>
-          <div class="ln"><span>1</span><span>{ <span class="k">"tool"</span>: <span class="s">"web.search"</span>,</span></div>
-          <div class="ln"><span>2</span><span>&nbsp;&nbsp;<span class="k">"request"</span>: { <span class="k">"query"</span>: <span class="s">"Brain Games Voila! Board Game price"</span>,</span></div>
-          <div class="ln"><span>3</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"max_results"</span>: <span class="n">5</span> },</span></div>
-          <div class="ln"><span>4</span><span>&nbsp;&nbsp;<span class="k">"response"</span>: { <span class="k">"provider"</span>: <span class="s">"serper"</span>, <span class="k">"cached"</span>: <span class="n">false</span>,</span></div>
-          <div class="ln"><span>5</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"results"</span>: [{</span></div>
-          <div class="ln"><span>6</span><span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"title"</span>: <span class="s">"Voila - Family Board Game"</span>,</span></div>
-          <div class="ln"><span>7</span><span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"url"</span>: <span class="s">"https://www.walmart.com/ip/Voila-Family-Board-Game/335200377"</span>,</span></div>
-          <div class="ln"><span>8</span><span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"source_domain"</span>: <span class="s">"walmart.com"</span>,</span></div>
-          <div class="ln"><span>9</span><span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"price"</span>: <span class="n">9.84</span>, <span class="k">"availability"</span>: <span class="s">"unknown"</span> }] },</span></div>
-          <div class="ln"><span>10</span><span>&nbsp;&nbsp;<span class="k">"ok"</span>: <span class="n">true</span>, <span class="k">"duration_ms"</span>: <span class="n">1428</span> }</span></div>
-        </div>
-        <div class="card ctx" style="margin-top:14px">
-          <div class="hd"><span class="badge o">PLAN</span><b>When the Planner uses the web</b></div>
-          <p>Catalog first for product facts. <code>web.search</code> only for "current / latest / in stock / current price", or when the catalog lacks the product. The live price is used only when the user asked for current info.</p>
-        </div>
+      <div class="card mcp-col rise d3">
+        <div class="mcp-hd"><span class="group" style="margin:0">Design choices</span></div>
+        <div class="mc"><span class="mc-k">Transport</span><div><b>stdio</b><span>one local client; starts and stops with the app; no open port</span></div></div><div class="mc"><span class="mc-k">Search API</span><div><b>Serper</b><span>free tier with no card for every teammate; real store URLs; named in the brief</span></div></div><div class="mc"><span class="mc-k">Rate limit</span><div><b>30 calls / min</b><span>a request makes up to 3 lookups and ProofAgent runs in batches; cache hits are free</span></div></div><div class="mc"><span class="mc-k">Cache</span><div><b>in memory, 5 min</b><span>top of the brief's 60–300 s range; one server process, so no Redis needed</span></div></div><div class="mc"><span class="mc-k">Domains</span><div><b>15 stores, no eBay</b><span>resale listings give wrong prices (a $15 game at $2.99)</span></div></div><div class="mc"><span class="mc-k">Schemas</span><div><b>one Pydantic contract</b><span>discovery, validation and the JSON export can't drift apart</span></div></div><div class="mc"><span class="mc-k">Logging</span><div><b>JSON lines file</b><span><code>data/logs/tool_calls.jsonl</code>, read by the failure analysis; never breaks a call</span></div></div><div class="mc"><span class="mc-k">SDK</span><div><b>official MCP Python SDK 1.x</b><span>pinned below 2.0, which changed the server API</span></div></div><div class="mc"><span class="mc-k">Secrets</span><div><b><code>SERPER_API_KEY</code> in <code>.env</code></b><span>listed empty in <code>.env.example</code>; never logged</span></div></div>
       </div>
     </div>
   </section>
