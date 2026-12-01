@@ -162,6 +162,17 @@ def task_eval_dry_run():
     }
 
 
+def task_eval_summary():
+    """Summarize the final evaluation for the app's Evaluation tab: eval/results/summary.json (commit it)."""
+    return {
+        "actions": [f'"{PYTHON}" -m eval.summary %(dashboard)s'],
+        "params": [{"name": "dashboard", "short": "d", "default": "",
+                    "help": "--dashboard <url> of the final run on app.proofagent.ai"}],
+        "uptodate": [False],
+        "verbosity": 2,
+    }
+
+
 def task_eval_checks():
     """Deterministic checks (budget, age, citations, spoken length, ...) over the latest ProofAgent turn log."""
     return {

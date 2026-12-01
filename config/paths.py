@@ -47,3 +47,5 @@ EVAL_CONTEXT_DIR = PROOFAGENT_DIR / "context"  # system_prompt.md, tools.json, a
 EVAL_KNOWLEDGE_DIR = PROOFAGENT_DIR / "knowledge"  # catalog the agent is grounded on, for hallucination scoring
 EVAL_REPORTS_DIR = PROOFAGENT_DIR / "reports"  # report JSON / Markdown per run
 EVAL_TURNS_DIR = PROOFAGENT_DIR / "turns"  # one JSONL per run: every turn's message and final AgentState
+# Committed summary of the final evaluation that the app's Evaluation tab shows (built by `uv run doit eval_summary`).
+EVAL_SUMMARY_FILE = ROOT / "eval" / "results" / "summary.json"

@@ -16,9 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import streamlit as st  # noqa: E402
 
-from app import view  # noqa: E402
+from app import evaluation_view, view  # noqa: E402
 from app.pipeline import run_turn  # noqa: E402
-from config.paths import AUDIO_DIR  # noqa: E402
+from config.paths import AUDIO_DIR, EVAL_SUMMARY_FILE  # noqa: E402
 
 st.set_page_config(page_title="Voice Shopping Assistant", page_icon="🛒", layout="wide")
 
@@ -172,14 +172,13 @@ def render_details(user_msg: dict | None, state: dict) -> None:
     render_evaluation()
 
 
+def open_evaluation() -> None:
+    st.session_state["page"] = "📊 Evaluation"  # the sidebar View switch (runs before the rerun draws it)
+
+
 def render_evaluation() -> None:
-    """Placeholder for ProofAgent evaluation evidence (required by the brief)."""
-    # TODO(Alekhya, with Beste): show ProofAgent evaluation evidence here once Beste's harness output
-    #  format is settled (docs_assignment/deliverables.md section 1.5): e.g. load the results file
-    #  (path to be added to config/paths.py), then show overall scores per scenario, pass/fail counts,
-    #  and the failure analysis by stage (ASR -> Router -> Planner -> RAG/MCP -> Answerer -> TTS).
-    st.markdown("#### Evaluation (ProofAgent)")
-    st.caption("Placeholder: ProofAgent evaluation results will appear here once the harness is connected.")
+    """Compact evaluation card in the details panel; the button opens the full Evaluation view."""
+    evaluation_view.render_compact(evaluation_view.load(EVAL_SUMMARY_FILE), open_evaluation)
 
 
 def render_assistant(m: dict) -> None:
@@ -219,6 +218,12 @@ with st.sidebar:
         new_chat()
         st.rerun()
     st.caption("Ask for a product by voice. Answers are spoken aloud and backed by evidence shown on the right.")
+    page = st.radio("View", ["💬 Assistant", "📊 Evaluation"], key="page",
+                    help="Evaluation: how well the assistant works, from the final ProofAgent run")
+
+if page == "📊 Evaluation":  # full-width results page; the chat state is kept for when the user switches back
+    evaluation_view.render(evaluation_view.load(EVAL_SUMMARY_FILE))
+    st.stop()
 
 st.session_state.setdefault("show_details", True)  # details side panel is visible by default
 

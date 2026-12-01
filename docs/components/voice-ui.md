@@ -73,7 +73,7 @@ The screen is split in half. **Left:** the voice chat. **Right:** everything the
 | Right | Private document IDs | `citations` (private), `comparison_table.doc_id` |
 | Right | Live-source links | `citations` (web), `comparison_table.live_url`, `web_results` |
 | Right | Critic verdict | `critic` |
-| Right | Evaluation (ProofAgent): **placeholder**, see the TODO in `render_evaluation()` | Planned: Beste's results file |
+| Sidebar → View → 📊 Evaluation | Full-page evaluation results: verdict, jury scores vs the baseline, code checks, how turns ended, failures by pipeline stage, fault injection ([app/evaluation_view.py](../../app/evaluation_view.py)) | `eval/results/summary.json`, built by `uv run doit eval_summary` |
 
 The sidebar's **New chat** button clears the conversation and the right panel.
 

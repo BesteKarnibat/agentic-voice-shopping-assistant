@@ -78,6 +78,7 @@ uv run doit eval_validate     # check eval/traps/ against the trap schema
 uv run doit eval_dry_run      # wiring check: mock catalog, 2 scenarios, 3 turns, no upload (~2 min)
 EVAL_AGENT_VERSION=v3 uv run doit eval    # full run on the real index (30 turns), uploads to the dashboard
 uv run doit eval_faults       # incorrect tool results via fault injection
+uv run doit eval_summary -d "--dashboard <url>"   # results for the app's Evaluation view (commit eval/results/summary.json)
 uv run python -m eval.upload_report data/proofagent/reports/20261128T014745-v1c.json --agent-version v1c
 ```
 

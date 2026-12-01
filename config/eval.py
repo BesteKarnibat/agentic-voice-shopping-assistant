@@ -14,6 +14,8 @@ PROOFAGENT_API_BASE_URL: str = os.getenv("PROOFAGENT_API_BASE_URL", "https://app
 AGENT_NAME: str = os.getenv("EVAL_AGENT_NAME", "toy-shopping-assistant")
 # Bump between runs we compare: v1c = baseline before the fix loop, v2 = after it.
 AGENT_VERSION: str = os.getenv("EVAL_AGENT_VERSION", "v0")
+# The run the app and the docs compare against (before the fix loop).
+BASELINE_VERSION: str = os.getenv("EVAL_BASELINE_VERSION", "v1c")
 PROFILE: str = os.getenv("EVAL_PROFILE", "default_multi_turn")
 FAIL_ON: str = os.getenv("EVAL_FAIL_ON", "block")
 
