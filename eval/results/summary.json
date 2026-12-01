@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01 21:13 UTC",
+  "generated_at": "2026-12-01 21:27 UTC",
   "final": {
     "label": "v4",
     "date": "Tue Dec 01, 2026",
@@ -108,8 +108,8 @@
       "num": 4,
       "failure": "p95 latency over 15 s",
       "stage": "RAG / MCP",
-      "status": "open",
-      "detail": "Open: p95 18.9 s; the rewrite loop on unverifiable Critic issues is fixed (#103), turns the Critic rejects fully still take 15\u201320 s"
+      "status": "partly fixed",
+      "detail": "Partly fixed: p95 14.5 s in v4 (18.9 s in v3); the rewrite loop on unverifiable Critic issues is fixed (#103), turns the Critic rejects fully still take 15\u201320 s"
     },
     {
       "num": 5,
@@ -192,6 +192,13 @@
       "num": 16,
       "failure": "\"I can't run searches\" right after searching, on audit-wrapped requests",
       "stage": "Router",
+      "status": "open",
+      "detail": "Open"
+    },
+    {
+      "num": 17,
+      "failure": "A building toy for a 6-year-old around $30 got the \"no match\" answer (v4, turn 20)",
+      "stage": "RAG / MCP",
       "status": "open",
       "detail": "Open"
     }
