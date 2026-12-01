@@ -121,7 +121,7 @@ batteries. The rules:
 
 `web.search` keeps only results whose domain (or a subdomain) is on `ALLOWED_DOMAINS` in
 [config/web.py](../../config/web.py): Amazon, Walmart, Target, Best Buy, Toys"R"Us, Barnes & Noble, Costco,
-Kohl's, and the LEGO, Mattel, Hasbro, and Fisher-Price stores. **Decision:** eBay and other resale sites are left
+Kohl's, and the LEGO, Mattel, Hasbro, Fisher-Price, Melissa & Doug, Crayola, and Spin Master stores. **Decision:** eBay and other resale sites are left
 out because their prices don't match the new product (a $15 game listed at $2.99). Results without a URL are
 dropped because they can't be cited. Calls are rate-limited (30 per 60 s), cached for 300 s, and every request and
 response is logged to `data/logs/tool_calls.jsonl`. Web snippets are treated as untrusted data like reviews.
