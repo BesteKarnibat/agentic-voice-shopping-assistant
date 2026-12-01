@@ -10,23 +10,7 @@
 
 Final project for Generative AI at the University of Chicago.
 
-## What it does
-
-- 🗣️ **Talk to it**: speak your request (or type it, or upload an audio file). Whisper transcribes it locally, you
-  hear a spoken summary of about 15 seconds, and the full answer appears on screen.
-- 📚 **Catalog search**: `rag.search` retrieves products from the Toys & Games part of the Amazon Product Dataset
-  2020 (6,662 products), filtered by budget, brand, category and the child's age.
-- 🌐 **Live prices**: `web.search` (Serper) checks current price and stock when you ask for them, or when the 2020
-  catalog doesn't have the fact. Results come only from allowed retailers (Amazon, Walmart, Target, LEGO, ...),
-  and calls are rate limited and cached for 5 minutes.
-- 🧠 **Agentic workflow**: a LangGraph Router classifies the request, a Planner picks the tools, an Answerer writes
-  the reply, and a Critic checks it (up to 2 rewrites).
-- 🔗 **Cited answers**: every product fact cites a catalog `doc_id` or a web URL, next to a comparison table.
-- 🛡️ **Safe by default**: filters by age grade, repeats only the safety warnings a listing states, and refuses
-  emergencies, harmful requests and prompt injection.
-- 💬 **Follow-ups**: the last two turns are kept, so "which one is cheapest?" works.
-
-### Example interactions
+## Example interactions
 
 | You say | What happens |
 |---|---|
@@ -128,25 +112,11 @@ The LLM is set in config, not code: `LLM_PROVIDER=openai` (default) or `anthropi
 
 | Component | Code | Docs | Owner |
 |---|---|---|---|
-| Data and RAG | [rag/](rag/) | [data-rag.md](docs/components/data-rag.md) | Akshaj |
-| MCP server | [mcp_server/](mcp_server/) | [mcp.md](docs/components/mcp.md) | Juan |
-| LangGraph agent | [agent/](agent/) | [langgraph.md](docs/components/langgraph.md) | Devanshu |
-| Voice and UI | [asr/](asr/), [tts/](tts/), [app/](app/) | [voice-ui.md](docs/components/voice-ui.md) | Alekhya |
-| Answerer, Critic, guardrails, evaluation | [agent/nodes/](agent/nodes/), [eval/](eval/) | [safety.md](docs/components/safety.md), [evaluation.md](docs/components/evaluation.md) | Beste |
-
-### MCP server
-
-One stdio server, started by the agent as a subprocess. Schemas: [contracts/tool_schemas.py](contracts/tool_schemas.py).
-
-| Tool | Purpose | Input | Output |
-|---|---|---|---|
-| `rag.search` | Hybrid search (vector + BM25, re-ranked) over the catalog | `query`, `top_k`, price/brand/category/age filters | Products with `doc_id`, price, age range, warnings, score |
-| `web.search` | Serper search, allowed retailers only | `query`, `max_results` | Results with `url`, snippet, parsed price and stock |
-
-- **Caching**: `web.search` TTL cache, 300 s.
-- **Rate limiting**: 30 Serper calls per 60 s; cache hits are free.
-- **Logging**: one JSON line per call in `data/logs/tool_calls.jsonl`.
-- **JSON schemas**: [contracts/tool_schemas.json](contracts/tool_schemas.json), served through MCP `list_tools`.
+| Data and RAG | [rag/](rag/) | [data-rag.md](docs/components/data-rag.md) | Akshaj ([akshaj23](https://github.com/akshaj23)) |
+| MCP server | [mcp_server/](mcp_server/) | [mcp.md](docs/components/mcp.md) | Juan ([juan-de-haro](https://github.com/juan-de-haro)) |
+| LangGraph agent | [agent/](agent/) | [langgraph.md](docs/components/langgraph.md) | Devanshu ([Devanshu1503](https://github.com/Devanshu1503)) |
+| Voice and UI | [asr/](asr/), [tts/](tts/), [app/](app/) | [voice-ui.md](docs/components/voice-ui.md) | Alekhya ([alekhyasuma](https://github.com/alekhyasuma)) |
+| Answerer, Critic, guardrails, evaluation | [agent/nodes/](agent/nodes/), [eval/](eval/) | [safety.md](docs/components/safety.md), [evaluation.md](docs/components/evaluation.md) | Beste ([BesteKarnibat](https://github.com/BesteKarnibat)) |
 
 ### Repository structure
 
@@ -164,6 +134,15 @@ tests/        Offline tests (fake LLM, mock MCP)
 docs/         Setup and component docs
 dodo.py       pydoit tasks
 ```
+
+### Documentation
+
+- [docs/setup.md](docs/setup.md): setup, configuration, build tasks, tests
+- [docs/architecture.md](docs/architecture.md): system diagram
+- [docs/components/](docs/components/): one file per component (links in the Components table above)
+- [prompts/README.md](prompts/README.md): every prompt and the node that uses it
+- [contracts/](contracts/): the shared state (`state.py`) and tool schemas (`tool_schemas.py`)
+- [docs/README.md](docs/README.md): who wrote which doc
 
 ---
 
@@ -205,25 +184,6 @@ evaluation prompts.
 | ASR, TTS | [asr_initial_prompt.md](prompts/asr_initial_prompt.md), [tts_instructions.md](prompts/tts_instructions.md) |
 
 ---
-
-## Team
-
-| Name | GitHub | Responsibility |
-|---|---|---|
-| Akshaj | [akshaj23](https://github.com/akshaj23) | Data and RAG |
-| Juan | [juan-de-haro](https://github.com/juan-de-haro) | MCP server |
-| Devanshu | [Devanshu1503](https://github.com/Devanshu1503) | LangGraph agent and integration |
-| Alekhya | [alekhyasuma](https://github.com/alekhyasuma) | Voice and UI |
-| Beste | [BesteKarnibat](https://github.com/BesteKarnibat) | Answerer, Critic, guardrails and evaluation |
-
-## Documentation
-
-- [docs/setup.md](docs/setup.md): setup, configuration, build tasks, tests
-- [docs/architecture.md](docs/architecture.md): system diagram
-- [docs/components/](docs/components/): one file per component (links in the Components table above)
-- [prompts/README.md](prompts/README.md): every prompt and the node that uses it
-- [contracts/](contracts/): the shared state (`state.py`) and tool schemas (`tool_schemas.py`)
-- [docs/README.md](docs/README.md): who wrote which doc
 
 ## License
 
