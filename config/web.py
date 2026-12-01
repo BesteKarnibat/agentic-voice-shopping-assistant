@@ -28,4 +28,7 @@ ALLOWED_DOMAINS = (
     "mattel.com",
     "hasbro.com",
     "fisher-price.com",
+    "melissaanddoug.com",
+    "crayola.com",
+    "spinmaster.com",
 )
