@@ -73,9 +73,18 @@ The screen is split in half. **Left:** the voice chat. **Right:** everything the
 | Right | Private document IDs | `citations` (private), `comparison_table.doc_id` |
 | Right | Live-source links | `citations` (web), `comparison_table.live_url`, `web_results` |
 | Right | Critic verdict | `critic` |
-| Right | Evaluation (ProofAgent): **placeholder**, see the TODO in `render_evaluation()` | Planned: Beste's results file |
+| Sidebar → View → 📊 Evaluation | Full-page evaluation results: verdict, jury scores vs the baseline, code checks, how turns ended, failures by pipeline stage, fault injection ([app/evaluation_view.py](../../app/evaluation_view.py)) | `eval/results/summary.json`, built by `uv run doit eval_summary` |
 
 The sidebar's **New chat** button clears the conversation and the right panel.
+
+**Conversation history:** `run_agent` keeps no memory, so `run_turn()` in `app/pipeline.py` adds the last 2 turns
+of the chat to the transcript with the shared [agent/history.py](../../agent/history.py) (the same code the
+evaluation adapter uses). A remembered turn holds what the agents worked out, not the user's words: the Router's
+one-sentence goal (written without personal details), its extracted constraints as JSON, the products shown, and
+their `doc_id`s, so "the second one" or "check these 3" finds the exact products again. Only shopping turns and
+clarifying questions are remembered; refused, emergency and out-of-scope turns, and turns whose Router call
+failed, are not. The marker is "New message", never "Current request" ("current" is a live-price word). The chat
+shows what the user actually said, not the composed text, and **New chat** clears the history.
 
 **Agent connection:** `app/pipeline.py` calls `agent.run_agent(transcript, session_id=..., asr_segments=...)` ([agent/run.py](../../agent/run.py)), which runs the real graph against the real RAG index and MCP server. `AGENT_ENTRY` (default `agent:run_agent`) can point at another entry point. If the returned state has no `tts_audio_path`, the UI runs TTS itself. The UI passes `on_step`, so each agent step appears live while the answer is being built. `run_agent` never raises and always returns a `final_answer` (a fallback apology on failure, with the cause in `errors`). If the import fails, only speech recognition runs and the UI says so. No sample data is shown.
 

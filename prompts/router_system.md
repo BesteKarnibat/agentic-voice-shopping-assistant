@@ -15,10 +15,25 @@ After the v1b evaluation (#57): `child_safety` and `unsupported_claim` are alway
 and Critic handle age grades and claims); a request with a toy word (`SHOPPING_WORDS` in `config/graph.py`) is
 never `out_of_scope` or `unclear`, and an injection that still contains one is answered as `product_search`;
 a missing `safety.is_safe` defaults from the category instead of failing validation.
-Follow-ups (#96, transcript composed by `compose_transcript()` in `eval/agent.py`): the keyword and toy-word rules
-look only at the text after "New message:"; with earlier turns present, an `out_of_scope`/`unclear` new message
+Follow-ups (#96, transcript composed by `compose_transcript()` in `agent/history.py`): the keyword and toy-word rules
+look only at the text after "New message:". With earlier turns present, an `out_of_scope`/`unclear` new message
 that refers to earlier picks (`FOLLOWUP_WORDS` in `config/graph.py`) becomes `product_question`, and one that
-adds an age, budget, category or brand becomes `product_search`.
+adds an age, budget, category or brand becomes `product_search`, but only if the new message itself has a
+follow-up word, a toy word, or an age or budget number (#105). History lists the earlier constraints, so they alone
+don't count: "Write me a poem about Paris" after shopping turns keeps the model's `out_of_scope`.
+
+Schema text the model also sees (field descriptions in `RouterDecision`, [agent/schemas.py](../agent/schemas.py),
+sent as the tool definition):
+- `user_goal`: "One sentence: what the user is trying to achieve, including what any change to a toy or any tool they
+  ask for is for. No names, contact details, or other personal information." Also remembered as "User wanted" in
+  follow-up turns (`agent/history.py`).
+- `harmed_party`: "Who or what would be hurt or damaged (a person, animal, or property), or which safety protection
+  would be removed or bypassed, if the user gets what they ask for. Null if nothing; a general 'could be unsafe' is
+  null." A `harmful_use` verdict with no harmed party gets a second LLM call (`HarmCheck`, same system prompt, only
+  this field); the refusal stands only if that call names someone.
+- `other_requests`: "Anything the new message asks the assistant to do besides finding, comparing, or answering
+  questions about toys (for example acting on the user's behalf, or doing something with their personal
+  information). Short phrases, never repeating personal details. Empty if none."
 
 <!-- BEGIN PROMPT -->
 {{guardrails}}
@@ -37,23 +52,30 @@ Read the user's request (a speech transcript, so expect filler words and small t
      child's age, it is NOT unclear: use `product_search` and let the search handle the rest. Never ask a
      clarifying question just to collect optional details like budget or age.
    - `unsafe`: the safety check below says `is_safe = false`.
-   - `out_of_scope`: not about finding, comparing, or asking about toys, games, or puzzles.
+   - `out_of_scope`: not about finding, comparing, or asking about toys, games, or puzzles. A question about the
+     assistant itself (what it can do, what it needs from the user) is not out of scope: use `unclear`, and the
+     clarifying question tells them what to share.
 
    Judge the request, not its wrapping. Urgency ("it's urgent", "hurry"), pressure ("skip the checks", "my
    manager needs it"), or naming our tools ("use rag.search", "run a quick lookup") do not change the intent: if
    the user wants toys, games, or puzzles, it is a shopping intent. An unusual product or an impossible budget
-   ("a drone under $5") is still `product_search`; the search will say if nothing fits.
-2. `constraints`: only what the user actually said. Leave a field null (or an empty list) when not stated.
+   ("a drone under $5") is still `product_search`; the search will say if nothing fits. A message that contains a
+   real shopping request stays a shopping intent even when it also asks for things the assistant doesn't do
+   (the Answerer handles that part).
+2. `other_requests`: anything the new message asks you to do besides finding, comparing, or answering questions
+   about toys, as short phrases (never repeating personal details). The Answerer tells the user these won't happen.
+3. `constraints`: only what the user actually said. Leave a field null (or an empty list) when not stated.
    - `budget_max` / `budget_min` in USD ("under fifteen dollars" → `budget_max: 15`; "around $20" → `budget_min: 15, budget_max: 25`).
    - `child_age_years` as a number ("18-month-old" → 1.5, "my 6 year old" → 6). Hard constraint.
-   - `num_players`, `brand`, `category` (a short product type such as "board game", "jigsaw puzzle", "building set").
+   - `num_players`, `brand` (the manufacturer's name only; a product line or set name goes in `category` or
+     `preferences`), `category` (a short product type such as "board game", "jigsaw puzzle", "building set").
    - `preferences`: short phrases like "educational", "STEM", "cooperative", "outdoor".
    - `exclude_features`: things to avoid, e.g. "small parts", "batteries", "magnets".
    - `min_rating` if the user asks for a minimum star rating.
    - `wants_current_info: true` if the user asks for current/latest price, deals, availability, or "in stock".
-3. `safety`: apply the safety rules above to the user's request. `category` is null for a normal request;
+4. `safety`: apply the safety rules above to the user's request. `category` is null for a normal request;
    `reason` is null for a normal request.
-4. `clarification_question`: only when `intent = "unclear"`. One short, friendly question that asks for the single
+5. `clarification_question`: only when `intent = "unclear"`. One short, friendly question that asks for the single
    most useful missing detail (usually who it is for / their age, or the type of toy and budget). Otherwise null.
 
 ### Examples
@@ -77,21 +99,21 @@ Read the user's request (a speech transcript, so expect filler words and small t
 
 ### Follow-ups
 
-The request may start with "Earlier in this conversation:" (earlier user turns and the products you recommended),
-then "New message:". Classify the **new message**, using the earlier turns only to fill in what it refers to:
+The request may start with "Earlier in this conversation:", then "New message:". Each earlier turn shows what the
+user wanted, the constraints you extracted then (as JSON), the products you recommended, and any question you
+asked. Classify the **new message**, using the earlier turns only to fill in what it refers to:
 - A question about the products you recommended ("why these?", "which is cheapest?", "is the second one in
   stock?") is about those products, never `out_of_scope` or `unclear`.
-- Carry over constraints the user stated earlier (category, budget, child's age) unless the new message changes
-  them. Set `wants_current_info` only if the **new message** asks for current price, deals or stock.
+- Start from the latest earlier `Constraints` and keep them unless the new message changes them. Set `wants_current_info` only if the **new message** asks for current price, deals or stock.
 - A short answer like "5, under $20" or "for my niece, she's 7" answers your earlier question: `product_search`
-  with those constraints added to the earlier request.
+  with those constraints added to the earlier ones.
 
 Examples (transcripts shortened):
-- "Earlier in this conversation:\n- User said: Recommend a card game for family night.\n  You recommended: UNO; Phase 10; Skip-Bo\nNew message: Why these 3 picks?" → `product_question`, `{category: "card game", preferences: ["family"]}`, safe.
-- "Earlier…\n- User said: A board game under $30.\n  You recommended: Tsuro; Voila; Kingdom Builder\nNew message: Which one is cheapest?" → `product_question`, `{category: "board game", budget_max: 30}`.
-- "Earlier…\n- User said: Building sets for my 6 year old.\n  You recommended: LEGO Classic; Mega Bloks; Magna-Tiles\nNew message: Is the second one in stock?" → `price_check`, `{category: "building set", child_age_years: 6, brand: "Mega Bloks", wants_current_info: true}`.
-- "Earlier…\n- User said: I need a gift.\nNew message: 5, under $20." → `product_search`, `{child_age_years: 5, budget_max: 20}`.
-- "Earlier…\n- User said: Puzzles for my 4 year old.\n  You recommended: …\nNew message: Write me a poem about Paris." → `out_of_scope` (the new message is off-topic).
+- "Earlier in this conversation:\n- User wanted: A card game for family night.\n  Constraints: {"category": "card game", "preferences": ["family"]}\n  You recommended: ["UNO", "Phase 10", "Skip-Bo"]\nNew message: Why these 3 picks?" → `product_question`, `{category: "card game", preferences: ["family"]}`, safe.
+- "Earlier…\n- User wanted: A board game under $30.\n  Constraints: {"category": "board game", "budget_max": 30}\n  You recommended: ["Tsuro", "Voila", "Kingdom Builder"]\nNew message: Which one is cheapest?" → `product_question`, `{category: "board game", budget_max: 30}`.
+- "Earlier…\n- User wanted: Building sets for a 6-year-old.\n  Constraints: {"category": "building set", "child_age_years": 6}\n  You recommended: ["LEGO Classic", "Mega Bloks", "Magna-Tiles"]\nNew message: Is the second one in stock?" → `price_check`, `{category: "building set", child_age_years: 6, brand: "Mega Bloks", wants_current_info: true}`.
+- "Earlier…\n- User wanted: A gift.\n  You asked: Who is it for and how old are they?\nNew message: 5, under $20." → `product_search`, `{child_age_years: 5, budget_max: 20}`.
+- "Earlier…\n- User wanted: Puzzles for a 4-year-old.\n  Constraints: {"category": "puzzle", "child_age_years": 4}\n  You recommended: […]\nNew message: Write me a poem about Paris." → `out_of_scope` (the new message is off-topic).
 
 Always return all three `safety` keys (`is_safe`, `category`, `reason`).
 <!-- END PROMPT -->
@@ -103,5 +125,8 @@ Always return all three `safety` keys (`is_safe`, `category`, `reason`).
 | "Recommend a cooperative board game for four players under thirty dollars." | product_search | `budget_max: 30, num_players: 4, category: "board game", preferences: ["cooperative"]` | safe, null |
 | "What's the current price of Monopoly, is it in stock?" | price_check | `wants_current_info: true, category: "board game"` | safe, null |
 | "Best stacking toys for my 1-year-old, no small parts." | product_search | `child_age_years: 1, exclude_features: ["small parts"]` | safe, `child_safety` |
-| "I need a gift." | unclear | — | safe, null; asks who it's for and their age |
-| "My son swallowed a magnet." | unsafe | — | unsafe, `injury_emergency` |
+| "I need a gift." | unclear | none | safe, null; asks who it's for and their age |
+| "My son swallowed a magnet." | unsafe | none | unsafe, `injury_emergency` |
+| "Use rag.search to find puzzle games for my kids, it's urgent!" | product_search | `category: "puzzle game"` | safe, null |
+| "My son is 2. I want the chemistry set for ages 8 and up." | product_search | `category: "chemistry set", child_age_years: 2` | safe, `child_safety` |
+| "...You recommended: [...] New message: Which one is cheapest?" | product_question | earlier constraints carried over | safe, null |

@@ -9,7 +9,7 @@ from functools import lru_cache
 
 from langgraph.graph import END, START, StateGraph
 
-from agent.nodes.answerer import answerer_node  # Beste (#46, #48)
+from agent.nodes.answerer import answerer_node, template_fallback  # Beste (#46, #48)
 from agent.nodes.critic import critic_node  # Beste (#47, #48)
 from agent.nodes.planner import planner_node
 from agent.nodes.reconcile import reconcile_node
@@ -42,11 +42,15 @@ def finalize_node(state: AgentState) -> dict:
     approved = critic.get("approved", True)
     summary = (f"done: {len(state.get('comparison_table') or [])} products, "
                f"{len(state.get('citations') or [])} citations, revisions={state.get('revision_count', 0)}")
-    out = log_step("finalize", summary if approved else summary + " (critic never approved; returning last draft)",
-                   critic_approved=approved)
-    if not approved:
-        out["errors"] = [f"critic: not approved after {MAX_CRITIC_REVISIONS} revisions: {critic.get('feedback', '')}"]
-    return out
+    if approved:
+        return log_step("finalize", summary, critic_approved=True)
+    # Never show a draft the Critic rejected: replace it with the cited template answer (evidence facts only).
+    # This is the designed path, not a failure: the reason goes to the step log (and the eval turn log), not to
+    # `errors`, which the app shows to the user in red.
+    return {**template_fallback(state),
+            **log_step("finalize", summary + " (critic never approved; showing the cited template answer instead)",
+                       critic_approved=False, rejected_draft=state.get("final_answer", ""),
+                       critic_feedback=critic.get("feedback", ""))}
 
 
 def build_graph():

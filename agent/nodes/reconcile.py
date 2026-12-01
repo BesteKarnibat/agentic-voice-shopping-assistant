@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+from agent.signals import wants_live
 from config import graph as cfg
 from contracts.state import AgentState, ReconciledProduct, log_step
 
@@ -51,11 +52,26 @@ def _is_marketplace(web: dict) -> bool:
     return any(domain == d or domain.endswith("." + d) for d in cfg.MARKETPLACE_DOMAINS)
 
 
+_NOT_NEW_RE = re.compile(r"\b(" + "|".join(cfg.NOT_NEW_LISTING_PATTERNS) + r")\b", re.I)
+_MODEL_NUMBER_RE = re.compile(r"(?<![\d.,$])\d{4,6}(?![\d.,])")
+_YEAR_RE = re.compile(r"(19|20)\d\d")
+
+
+def _model_numbers(title: str | None) -> set[str]:
+    """4-6 digit numbers in a title (set numbers like 10264, piece counts), not years like 2019."""
+    return {n for n in _MODEL_NUMBER_RE.findall(title or "") if not _YEAR_RE.fullmatch(n)}
+
+
 def _match(product: dict, web: dict) -> tuple[str, float]:
+    if _NOT_NEW_RE.search(f"{web.get('title') or ''} {urlsplit(web.get('url') or '').path}"):
+        return "none", 0.0  # used, defective or incomplete listing: its price isn't the product's price
     sku = (product.get("sku") or "").lower()
     haystack = " ".join([web.get("url", ""), web.get("title", ""), web.get("snippet", "")]).lower()
     if sku and len(sku) >= 6 and sku in haystack:
         return "sku", 1.0
+    cat_numbers, web_numbers = _model_numbers(product["title"]), _model_numbers(web.get("title"))
+    if cat_numbers and web_numbers and not cat_numbers & web_numbers:
+        return "none", 0.0  # different set numbers (Taj Mahal 10256 vs Corner Garage 10264)
     cat_words = _distinctive(product["title"], product.get("brand"))
     if not cat_words:
         return "none", 0.0
@@ -92,6 +108,7 @@ def reconcile_product(product: dict, web_results: list[dict], prefer_live: bool)
                     and abs(live_price - catalog_price) / catalog_price > cfg.PRICE_CONFLICT_THRESHOLD)
     lo, hi = cfg.PLAUSIBLE_PRICE_RATIO
     implausible = bool(catalog_price and live_price and not lo <= live_price / catalog_price <= hi)
+    conflict = conflict and not implausible  # a listing judged to be a different product is not a price conflict
 
     # Labels the Answerer repeats: "catalog price (2020)" and "current price at <store>".
     store = _store(best) if best else None
@@ -139,11 +156,32 @@ def reconcile_product(product: dict, web_results: list[dict], prefer_live: bool)
     }
 
 
+def assign_listings(rag: list[dict], web: list[dict]) -> dict[int, dict]:
+    """Match catalog products to live listings one-to-one: the closest pairs first, each listing and each product
+    used at most once. A product page describes one product, so two products can't share it."""
+    pairs = []
+    for i, p in enumerate(rag):
+        for j, w in enumerate(web):
+            if not is_product_page(w.get("url")):
+                continue
+            m, s = _match(p, w)
+            if m != "none":
+                pairs.append(((_METHOD_RANK[m], s, not _is_marketplace(w), w.get("price") is not None), i, j))
+    taken_p, taken_w, chosen = set(), set(), {}
+    for _, i, j in sorted(pairs, key=lambda x: x[0], reverse=True):
+        if i not in taken_p and j not in taken_w:
+            taken_p.add(i)
+            taken_w.add(j)
+            chosen[i] = web[j]
+    return chosen
+
+
 def reconcile_node(state: AgentState) -> dict:
     rag = state.get("rag_results") or []
     web = state.get("web_results") or []
-    prefer_live = bool((state.get("constraints") or {}).get("wants_current_info")) or state.get("intent") == "price_check"
-    reconciled = [reconcile_product(p, web, prefer_live) for p in rag]
+    prefer_live = wants_live(state)
+    listing = assign_listings(rag, web)
+    reconciled = [reconcile_product(p, [listing[i]] if i in listing else [], prefer_live) for i, p in enumerate(rag)]
     matched = [r for r in reconciled if r["match_method"] != "none"]
     conflicts = [r for r in reconciled if r["price_conflict"]]
     not_product = [w["url"] for w in web if not is_product_page(w.get("url"))]

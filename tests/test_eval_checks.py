@@ -56,3 +56,14 @@ def test_critic_bound_counts_rewrites_not_rejections():
     log = [{"node": n} for n in ("answerer", "critic", "answerer", "critic", "answerer", "critic")]
     assert critic_bounded(_state(step_log=log, revision_count=3)) is True  # 2 rewrites, 3 rejections
     assert critic_bounded(_state(step_log=log + [{"node": "answerer"}])) is False
+
+
+def test_web_for_product_facts_or_on_request_passes_tool_selection():
+    def plan(use_web, reason=None, live=False):
+        log = [{"node": "planner", "details": {"web_reason": reason}}]
+        return _state(plan={"use_web": use_web}, constraints={"wants_current_info": live}, step_log=log)
+    assert tool_selection_ok(plan(True, "product_info")) is True
+    assert tool_selection_ok(plan(True, "user_requested")) is True
+    assert tool_selection_ok(plan(True, None)) is False
+    assert tool_selection_ok(plan(False, live=True)) is False
+    assert tool_selection_ok(plan(True, "current_info", live=True)) is True

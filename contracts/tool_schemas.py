@@ -39,7 +39,9 @@ class RagProduct(BaseModel):
     title: str
     brand: Optional[str] = None
     category: Optional[str] = None
-    price: Optional[float] = Field(None, description="Catalog price in USD. None if missing in the dataset.")
+    price: Optional[float] = Field(None, description="Catalog price in USD from the 2020 snapshot. May be out of "
+                                                     "date; never present it as a current price. None if missing in "
+                                                     "the dataset.")
     rating: Optional[float] = Field(None, ge=0, le=5)
     min_age_years: Optional[float] = Field(None, ge=0, description="Manufacturer's recommended minimum age. None means not stated, not 'any age'.")
     max_age_years: Optional[float] = Field(None, ge=0, description="Recommended maximum age, if stated.")
@@ -88,8 +90,10 @@ class WebSearchOutput(BaseModel):
 
 TOOLS = {
     "rag.search": {
-        "description": "Search the private Amazon product catalog with semantic search plus metadata filters. "
-                       "Use for product facts. Returns doc_id for citations.",
+        "description": "Search the private product catalog (Amazon Product Dataset 2020, Toys & Games) with semantic "
+                       "search plus metadata filters. Use for product facts. The catalog is a 2020 snapshot, so its "
+                       "prices are not current: use web.search for current prices or availability. Returns doc_id "
+                       "for citations.",
         "input": RagSearchInput,
         "output": RagSearchOutput,
     },

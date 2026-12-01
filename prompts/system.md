@@ -1,7 +1,7 @@
 # Shared system prompt
 
-**Owner:** Devanshu · **Issue:** #60 · **Used by:** every LLM node (`router`, `planner`; the real `answerer`/`critic` may reuse it)
-**Loaded by:** `agent/prompts.py` → `load_prompt("system")`, prepended to each node's own prompt.
+**Owner:** Devanshu · **Issue:** #60 · **Used by:** every LLM node (`router`, `planner`, `answerer`, `critic`)
+**Loaded by:** `agent/prompts.py` → `system_prompt_for(node_prompt)`, which puts this section before each node's own prompt.
 
 The section between the `BEGIN PROMPT` / `END PROMPT` markers is sent to the LLM; the rest is documentation.
 

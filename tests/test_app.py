@@ -106,53 +106,19 @@ def test_on_step_is_forwarded_to_agent():
     assert got == [{"node": "router", "summary": "ok"}]
 
 
-def _shopping(products, intent="product_search"):
-    return {"intent": intent, "final_answer": "A", "spoken_summary": "A",
-            "comparison_table": [{"title": t} for t in products]}
-
-
-def test_history_is_composed_in_eval_format_and_limited_to_two_turns():
-    from app.pipeline import compose_transcript
-
-    assert compose_transcript("hi", []) == "hi"
-    h = [{"user": "u1", "products": ["P0"], "question": None},
-         {"user": "u2", "products": ["A", "B", "C"], "question": None},
-         {"user": "u3", "products": [], "question": "How old is the child?"}]
-    assert compose_transcript("Why these 3 picks?", h) == (
-        "Earlier in this conversation:\n- User said: u2\n  You recommended: A; B; C\n"
-        "- User said: u3\n  You asked: How old is the child?\nNew message: Why these 3 picks?")
-    assert "Current" not in compose_transcript("x", h)
-
-
-def test_follow_up_gets_previous_turn_and_history_is_trimmed():
-    sent, history = [], []
-    replies = iter([_shopping(["Toy A", "Toy B"]), _shopping(["Toy C"]), _shopping(["Toy D"])])
+def test_follow_up_carries_earlier_turns():
+    seen = []
 
     def agent(t, **kw):
-        sent.append(t)
-        return next(replies)
+        seen.append(t)
+        return {"intent": "product_search", "final_answer": "A [1].", "spoken_summary": "A.",
+                "comparison_table": [_row(1, "GUND Georgie Dog"), _row(2, "Fanta Sea Seal")]}
 
-    for msg in ("toy for a 5 year old", "why these?", "and cheaper?"):
-        run_turn(text=msg, agent=agent, tts_node=lambda s: {}, history=history)
-    assert sent[0] == "toy for a 5 year old"
-    assert sent[1].endswith("You recommended: Toy A; Toy B\nNew message: why these?")
-    assert "toy for a 5 year old" in sent[1] and "New message: and cheaper?" in sent[2]
-    assert len(history) == 2 and history[0]["user"] == "why these?"
-
-
-def test_refused_and_out_of_scope_turns_are_not_carried_forward():
-    history = []
-    for intent in ("unsafe", "out_of_scope", "unclear"):  # unclear without a question is dropped too
-        run_turn(text="x", agent=lambda t, **kw: {"intent": intent, "final_answer": "No."},
-                 tts_node=lambda s: {}, history=history)
-    assert history == []
-
-
-def test_clarifying_question_is_remembered_and_state_keeps_raw_transcript():
-    history = []
-    run_turn(text="I need a toy", history=history, tts_node=lambda s: {},
-             agent=lambda t, **kw: {"intent": "unclear", "clarification_question": "How old is the child?"})
-    assert history == [{"user": "I need a toy", "products": [], "question": "How old is the child?"}]
-    state, _ = run_turn(text="she is 5", history=history, tts_node=lambda s: {},
-                        agent=lambda t, **kw: _shopping(["Toy A"]))
-    assert state["transcript"] == "she is 5"  # the UI shows what the user said, not the composed text
+    history: list = []
+    run_turn(text="toy for my 10 year old", agent=agent, tts_node=lambda s: {}, history=history)
+    state, _ = run_turn(text="check their current prices", agent=agent, tts_node=lambda s: {}, history=history)
+    assert seen[0] == "toy for my 10 year old"
+    assert "toy for my 10 year old" in seen[1] and '["GUND Georgie Dog", "Fanta Sea Seal"]' in seen[1]
+    assert seen[1].endswith("New message: check their current prices")
+    assert state["transcript"] == "check their current prices"  # the chat shows what the user said
+    assert len(history) == 2
