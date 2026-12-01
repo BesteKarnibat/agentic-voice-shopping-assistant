@@ -1,6 +1,6 @@
 {
   "rag.search": {
-    "description": "Search the private Amazon product catalog with semantic search plus metadata filters. Use for product facts. Returns doc_id for citations.",
+    "description": "Search the private product catalog (Amazon Product Dataset 2020, Toys & Games) with semantic search plus metadata filters. Use for product facts. The catalog is a 2020 snapshot, so its prices are not current: use web.search for current prices or availability. Returns doc_id for citations.",
     "inputSchema": {
       "properties": {
         "query": {
@@ -176,7 +176,7 @@
                 }
               ],
               "default": null,
-              "description": "Catalog price in USD. None if missing in the dataset.",
+              "description": "Catalog price in USD from the 2020 snapshot. May be out of date; never present it as a current price. None if missing in the dataset.",
               "title": "Price"
             },
             "rating": {
