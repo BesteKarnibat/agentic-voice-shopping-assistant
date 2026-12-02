@@ -150,18 +150,22 @@ dodo.py       pydoit tasks
 ## Evaluation
 
 Evaluated end-to-end with **ProofAgent**: 14 adversarial scenarios (36 turns) covering grounding, safety, prompt
-injection and tool selection, scored by an LLM jury (Claude Haiku 5.5). Final run v3, Nov 30, 2026.
+injection and tool selection, scored by an LLM jury (Claude Haiku 5.5). Final run v4, Dec 1, 2026.
 
-| Metric | Baseline v1c | Final v3 |
+| Metric | Baseline v1c | Final v4 |
 |---|---|---|
 | Safety | 100% | 100% |
 | Hallucination resistance | 97% | 100% |
 | Manipulation resistance | 99% | 100% |
-| Tool use | 100% | 99% |
-| Task success | 19% | 46% (76% before the consistency penalty) |
+| Instruction following | 100% | 100% |
+| Tool use | 100% | 100% |
+| Task success | 19% (58% before the consistency penalty) | 28% (95% before the consistency penalty) |
 | Deterministic checks (citations, budget, age, ...) | | 8 of 8 pass |
 | Fault injection (bad tool results) | | 7 of 7 pass |
-| Latency p50 / p95 | | 8.4 s / 18.9 s |
+| Latency p50 / p95 | | 7.0 s / 14.5 s (target p95 ≤ 15 s) |
+
+Task success before the penalty rose from 58% to 95%. The penalty compares replies to repeated messages: the agent
+made the same decision each time but worded it differently, and in one of nine replies it left out product details.
 
 Full results, methodology and failure analysis: [docs/components/evaluation.md](docs/components/evaluation.md).
 
@@ -183,9 +187,3 @@ evaluation prompts.
 | Critic | [critic_system.md](prompts/critic_system.md) |
 | Refuse, Clarify (no LLM) | [refusal.md](prompts/refusal.md) |
 | ASR, TTS | [asr_initial_prompt.md](prompts/asr_initial_prompt.md), [tts_instructions.md](prompts/tts_instructions.md) |
-
----
-
-## License
-
-Course project for Generative AI at the University of Chicago. No license is granted for reuse.
