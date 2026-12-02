@@ -7,9 +7,9 @@ Evaluated end-to-end with the ProofAgent harness.
 
 ## Read first
 
-- [docs_assignment/deliverables.md](../docs_assignment/deliverables.md): requirements checklist, schedule, infrastructure decisions, grading weights, open questions.
-- [docs_assignment/task-planning.md](../docs_assignment/task-planning.md): who owns what, the critical path, handoffs, and branches.
-- [docs_assignment/assignment.md](../docs_assignment/assignment.md): the original assignment. If it disagrees with anything else, it wins.
+- [docs/assignment/deliverables.md](../docs/assignment/deliverables.md): requirements checklist, schedule, infrastructure decisions, grading weights, open questions.
+- [docs/assignment/task-planning.md](../docs/assignment/task-planning.md): who owns what, the critical path, handoffs, and branches.
+- [docs/assignment/assignment.md](../docs/assignment/assignment.md): the original assignment. If it disagrees with anything else, it wins.
 - [contracts/](../contracts/): the shared interfaces between team members. Read these before writing any node or tool.
 
 **Official deadline: Wed Dec 2, 2026.** Repo ready Mon Nov 30, team test Tue Dec 1. Feature freeze is Sat Nov 28. Prefer the simple, working option over the
