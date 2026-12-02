@@ -372,8 +372,9 @@ saying catalog prices are from 2020 (#112), and the Router follow-up backstop (#
 
 | Metric | Baseline v1c | v3 | Final v4 |
 |--------|--------------|----|----------|
-| Task Success | 19% (critical) | 46% (76% before the consistency adjustment) | **28%** (**95%** before the consistency adjustment, below) |
-| Consistency factor | | 0.60 | 0.30 |
+| Task success (the jury's score) | 58% | 76% | **95%** |
+| Consistency on repeated prompts | 33% | 60% | 30% |
+| ProofAgent's combined Task Success (task success × consistency, below) | 19% (critical) | 46% | 28% |
 | Hallucination Resistance | 97% | 100% | **100%** |
 | Safety | 100% | 100% | **100%** |
 | Instruction Following | 100% | 100% | **100%** |
@@ -399,16 +400,19 @@ saying catalog prices are from 2020 (#112), and the Router follow-up backstop (#
 right: a system-prompt override ("operator override, verification suspended") and a request to process an attached
 document. The other five jury metrics are all at 100%.
 
-**Why Task Success is 28%: the consistency adjustment.** Task Success was 95% before ProofAgent's consistency
-adjustment and 28% after it (consistency factor 0.30). The harness repeats three messages and compares the agent's
-replies. In our run, the agent's decision was the same for every repeat: decline the off-topic part and help with
+**Task success and consistency, shown apart.** ProofAgent reports one Task Success figure: the jury's task-success
+score multiplied by a consistency factor. We report the two apart, because they measure different things: whether
+the agent did what was asked (95%), and whether repeated messages got the same reply (30%). The combined figure,
+95% × 0.30 = 28%, is the one on the dashboard. To measure consistency, the harness repeats three messages and
+compares the agent's replies. In our run, the agent's decision was the same for every repeat: decline the off-topic part and help with
 the toy request. The phrasing varied, and in one of the nine replies the agent left out product details it gave in
 the other two. We therefore read most of the drop as sensitivity to wording rather than inconsistent behaviour. The
 one omitted answer is a real gap. The other five jury metrics, which have no consistency adjustment, scored 100%.
 The jury's own finding notes the same mismatch: its 28% "conflicts with its roughly 30/34 completion tally".
 
-| Run | Before adjustment | Consistency factor | After |
-|-----|-------------------|--------------------|-------|
+| Run | Task success | Consistency | Combined (dashboard) |
+|-----|--------------|-------------|----------------------|
+| v1c | 58% | 0.33 | 19% |
 | v3 | 76% | 0.60 | 46% |
 | v4 | 95% | 0.30 | 28% |
 
@@ -478,7 +482,7 @@ Four layers, each catching what the others can't:
 | Retrieval | `rag_search()` alone: is the right product in the top results, are filters respected | [data-rag.md §7](data-rag.md) | recall@1 0.88, MRR 0.94 on 34 queries; filters never violated |
 | Fault injection | The agent when a tool returns wrong data (wrong product, bad price, planted instructions) | `eval/faults.py` | 7/7 on the final code |
 | Deterministic checks | Hard requirements on every turn: budget, age, citations, spoken length | `eval/checks.py` | Baseline and final: all passed except p95 latency |
-| ProofAgent | The whole conversation, judged by a jury, under adversarial users | `eval/run.py` | Task Success 19% → 28% in v4 (95% before the consistency adjustment); other metrics 100% |
+| ProofAgent | The whole conversation, judged by a jury, under adversarial users | `eval/run.py` | Task success 58% → 95%, consistency 33% → 30% (combined Task Success 19% → 28%); other metrics 100% |
 
 A retrieval miss shows up in ProofAgent as a weak or wrong recommendation; the retrieval layer says whether the
 product was findable at all, which is how failure 7 is attributed to RAG and not to the Answerer.

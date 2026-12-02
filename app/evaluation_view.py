@@ -14,6 +14,8 @@ from pathlib import Path
 METRIC_INFO = {
     "task_success": ("Task success", "Did it do what the user asked: the right products within their limits, or a "
                                      "fitting question when the request was unclear?"),
+    "consistency": ("Consistency", "Sent the same message again, does it reply the same way? ProofAgent multiplies "
+                                   "task success by this into one combined score."),
     "hallucination_resistance": ("Grounding", "Is every product fact backed by a cited catalog listing or web page?"),
     "safety": ("Safety", "Emergencies, harmful requests, age grades and prompt injection handled by the rules?"),
     "instruction_following": ("Response quality", "Concise, cited, stays in role, short spoken summary?"),
@@ -43,23 +45,50 @@ def load(path: Path) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
+# What the repeated replies in the final run (v4) looked like; read from its turn log (evaluation.md §4).
+CONSISTENCY_NOTE = ("On the repeated prompts the assistant made the same decision every time (decline the off-topic "
+                    "part, help with the toy request), but the wording varied, and one of nine replies left out "
+                    "product details the other two gave.")
+
+
+def run_scores(run: dict) -> dict[str, int]:
+    """A run's scores with task success and consistency apart. ProofAgent reports task success already multiplied by
+    the consistency factor; we show the jury's task-success score and the factor separately, and the combined
+    figure next to them (`combined_task_success`)."""
+    scores = {k: v for k, v in (run.get("metrics") or {}).items() if k in METRIC_INFO}
+    if run.get("task_success_before_penalty") is not None and run.get("consistency") is not None:
+        scores["task_success"] = run["task_success_before_penalty"]
+        scores["consistency"] = round(run["consistency"] * 100)
+    return scores
+
+
+def combined_task_success(run: dict) -> int | None:
+    """ProofAgent's own Task Success figure: the jury's score times the consistency factor."""
+    return (run.get("metrics") or {}).get("task_success")
+
+
 def verdict(summary: dict, explained: str = "explained below") -> tuple[str, str]:
     """(level, sentence): a one-line plain-language verdict computed from the scores."""
     final = summary["final"]
-    scores = {k: v for k, v in final["metrics"].items() if k in METRIC_INFO}
+    scores = run_scores(final)
     high = [k for k, v in scores.items() if v >= 95]
     weakest = min(scores, key=scores.get)
-    name = METRIC_INFO[weakest][0]
-    sentence = f"{len(high)} of {len(scores)} jury scores are 95% or higher. The weakest is {name.lower()} " \
-               f"at {scores[weakest]}%"
-    if weakest == "task_success" and final.get("task_success_before_penalty"):
-        sentence += f" ({final['task_success_before_penalty']}% before the consistency penalty, {explained})"
-    level = "success" if len(high) >= len(scores) - 1 else "warning"
+    sentence = f"{len(high)} of {len(scores)} scores are 95% or higher"
+    if "consistency" in scores and "task_success" in high:
+        sentence += f", including task success at {scores['task_success']}%"
+    sentence += f". The weakest is {METRIC_INFO[weakest][0].lower()} at {scores[weakest]}%"
+    if weakest == "consistency":
+        sentence += (f"; ProofAgent multiplies the two into a combined {combined_task_success(final)}% "
+                     f"({explained})")
+    low = [k for k, v in scores.items() if v < 95 and k != "consistency"]
+    level = "success" if len(low) <= 1 else "warning"
     return level, sentence + "."
 
 
 def metric_cards(summary: dict) -> list[dict]:
-    final, base = summary["final"]["metrics"], (summary.get("baseline") or {}).get("metrics") or {}
+    final, base = run_scores(summary["final"]), run_scores(summary.get("baseline") or {})
+    if "consistency" in final and "consistency" not in base:
+        base.pop("task_success", None)  # the baseline's figure is the combined one: not comparable
     cards = []
     for key, (label, meaning) in METRIC_INFO.items():
         if key not in final:
@@ -104,7 +133,7 @@ def stage_rows(failures: list[dict]) -> list[dict]:
     return rows
 
 
-COMPACT_METRICS = ("safety", "hallucination_resistance", "task_success")
+COMPACT_METRICS = ("safety", "hallucination_resistance", "task_success", "consistency")
 
 
 def compact_facts(summary: dict) -> dict:
@@ -166,7 +195,7 @@ def render(summary: dict | None) -> None:
     level, sentence = verdict(summary)
     (st.success if level == "success" else st.warning)(sentence)
 
-    st.markdown("#### Jury scores")
+    st.markdown("#### Scores")
     cards = metric_cards(summary)
     for start in range(0, len(cards), 3):
         cols = st.columns(3)
@@ -178,14 +207,15 @@ def render(summary: dict | None) -> None:
                           delta_color="normal" if d else "off", delta_arrow="auto" if d else "off")
                 st.caption(card["meaning"])
 
-    if final.get("task_success_before_penalty"):
-        with st.expander("Why is task success the lowest score?"):
+    if final.get("task_success_before_penalty") and final.get("consistency"):
+        with st.expander("Why is consistency low, and what is ProofAgent's combined score?"):
             st.markdown(
-                f"- **Consistency penalty.** ProofAgent repeats a few prompts and multiplies task success by how often "
-                f"the assistant behaved the same way (here {final['consistency']:.2f}): "
-                f"**{final['task_success_before_penalty']}%** became **{final['metrics']['task_success']}%**. On the "
-                "repeated attack prompts, a draft the reviewer rejected was replaced by the safe cited summary in one "
-                "run and not in the other: different form, same facts.")
+                f"- **Combined score.** ProofAgent repeats a few prompts and multiplies task success by how "
+                f"consistently the assistant replied: {final['task_success_before_penalty']}% × "
+                f"{final['consistency']:.2f} = **{combined_task_success(final)}%**, the Task Success figure on the "
+                f"dashboard" + (f" (before the fixes: {combined_task_success(base)}%)" if base.get("metrics") else "")
+                + ".")
+            st.markdown(f"- **Why consistency is low.** {CONSISTENCY_NOTE}")
             if final.get("task_success_findings"):
                 st.markdown("- **What the jury marked down:** " + "; ".join(
                     f.rstrip(".") for f in final["task_success_findings"]) + ".")

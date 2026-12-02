@@ -13,7 +13,8 @@ SUMMARY = {
                          {"name": "Safety routing", "passed": 0, "applied": 0}],
               "latency": {"p50": 8.4, "p95": 18.9, "n": 36},
               "outcomes": {"answered": 33, "refused (out_of_scope)": 1}},
-    "baseline": {"label": "v1c", "metrics": {"task_success": 19, "safety": 100},
+    "baseline": {"label": "v1c", "consistency": 0.33, "task_success_before_penalty": 58,
+                 "metrics": {"task_success": 19, "safety": 100},
                  "outcomes": {"answered": 18, "refused (out_of_scope)": 11}},
     "latency_target_s": 15,
     "failures": [{"num": 1, "stage": "Router", "status": "fixed", "failure": "a", "detail": "Fixed"},
@@ -22,16 +23,25 @@ SUMMARY = {
 }
 
 
-def test_verdict_names_the_weakest_score_and_the_penalty():
-    level, sentence = ev.verdict(SUMMARY)
+def test_task_success_and_consistency_are_shown_apart():
+    scores = ev.run_scores(SUMMARY["final"])
+    assert scores["task_success"] == 76 and scores["consistency"] == 60
+    assert ev.combined_task_success(SUMMARY["final"]) == 46
+
+
+def test_verdict_names_the_weakest_score_and_the_combined_figure():
+    final = {**SUMMARY["final"], "task_success_before_penalty": 95, "consistency": 0.3,
+             "metrics": {**SUMMARY["final"]["metrics"], "task_success": 28}}
+    level, sentence = ev.verdict({**SUMMARY, "final": final})
     assert level == "success"
-    assert sentence.startswith("5 of 6 jury scores are 95% or higher") and "task success at 46%" in sentence
-    assert "76% before the consistency penalty" in sentence
+    assert sentence.startswith("6 of 7 scores are 95% or higher, including task success at 95%")
+    assert "weakest is consistency at 30%" in sentence and "combined 28%" in sentence
 
 
 def test_cards_show_change_from_the_baseline_only_where_known():
     cards = {c["key"]: c for c in ev.metric_cards(SUMMARY)}
-    assert cards["task_success"]["delta"] == 27 and cards["safety"]["delta"] == 0
+    assert cards["task_success"]["delta"] == 18 and cards["consistency"]["delta"] == 27
+    assert cards["safety"]["delta"] == 0
     assert cards["tool_use"]["delta"] is None
     assert all(c["meaning"] for c in cards.values())
 
@@ -67,6 +77,12 @@ def test_the_committed_summary_renders_without_errors():
 def test_compact_card_facts():
     summary = {**SUMMARY, "faults": {"passed": 7, "total": 7}}
     facts = ev.compact_facts(summary)
-    assert [c["key"] for c in facts["cards"]] == ["safety", "hallucination_resistance", "task_success"]
+    assert [c["key"] for c in facts["cards"]] == ["safety", "hallucination_resistance", "task_success", "consistency"]
     assert facts["line"] == "Code checks: 1 of 1 pass · fault injection 7/7 · median answer 8.4 s"
     assert facts["run"] == "Final run v3, Mon Nov 30, 2026"
+
+
+def test_a_baseline_without_the_split_is_not_compared():
+    summary = {**SUMMARY, "baseline": {"label": "v1c", "metrics": {"task_success": 19, "safety": 100}}}
+    cards = {c["key"]: c for c in ev.metric_cards(summary)}
+    assert cards["task_success"]["value"] == 76 and cards["task_success"]["delta"] is None
