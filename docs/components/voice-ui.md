@@ -1,21 +1,23 @@
 # Voice and UI
 
-**Owner:** Alekhya · **Branch:** `feature/ui` · **Status:** draft (ASR, TTS and Streamlit UI built; waiting on `run_agent` and ProofAgent output)
+**Owner:** Alekhya · **Branch:** `feature/ui` · **Status:** working (ASR, TTS and the Streamlit UI run end to end on the real agent, index and MCP server)
 **Code:** [`asr/`](../../asr/) (speech to text), [`tts/`](../../tts/) (text to speech), tests in [`tests/`](../../tests/). Streamlit app: [`app/`](../../app/).
 
 ## 1. Overview
 
 ```mermaid
 flowchart LR
-    mic[Recording WAV/MP3 or mic stream] --> asr[asr_node<br/>Whisper]
-    asr -->|transcript| graph["run_agent(transcript)<br/>LangGraph: Router → Planner → Retriever → Answerer/Critic"]
-    graph -->|spoken_summary, final_answer, clarification_question| tts[tts_node<br/>OpenAI TTS]
-    tts -->|tts_audio_path| spk[Speaker]
-    graph -->|answer, table, citations, step_log| ui[Screen]
+    mic["Mic recording or uploaded WAV/MP3"] --> asr["ASR: Whisper (asr_node)"]
+    typed["Typed text (backup)"] --> hist
+    asr -->|"transcript, asr_segments"| hist["run_turn: add last 2 turns (agent/history.py)"]
+    hist --> agent["run_agent: LangGraph Router, Planner, Retriever, Answerer, Critic"]
+    agent -->|"spoken_summary, final_answer, clarification_question"| tts["TTS: OpenAI voice (tts_node)"]
+    tts -->|"tts_audio_path"| spk["Speaker"]
+    agent -->|"final_answer, comparison_table, citations, step_log"| ui["Screen: chat and details panel"]
+    eval["eval/results/summary.json (offline ProofAgent run)"] --> ui
 ```
 
-The UI runs the voice steps around the agreed entry point `run_agent(transcript) → state`
-([task-planning.md](../../docs_assignment/task-planning.md), handoff 5): ASR first, then `run_agent`, then TTS.
+`run_turn()` in [app/pipeline.py](../../app/pipeline.py) runs one turn: ASR, then `run_agent`, then TTS. Typed text skips ASR.
 Both voice steps follow the node rules of `AgentState` ([contracts/state.py](../../contracts/state.py)): partial
 updates and one `step_log` entry each. If either fails, it adds a message to `errors` and the turn continues,
 so the on-screen answer still works.
@@ -73,9 +75,12 @@ The screen is split in half. **Left:** the voice chat. **Right:** everything the
 | Right | Private document IDs | `citations` (private), `comparison_table.doc_id` |
 | Right | Live-source links | `citations` (web), `comparison_table.live_url`, `web_results` |
 | Right | Critic verdict | `critic` |
+| Right | Compact evaluation card (verdict, key scores, button to the full view) | `eval/results/summary.json` |
 | Sidebar → View → 📊 Evaluation | Full-page evaluation results: verdict, jury scores vs the baseline, code checks, how turns ended, failures by pipeline stage, fault injection ([app/evaluation_view.py](../../app/evaluation_view.py)) | `eval/results/summary.json`, built by `uv run doit eval_summary` |
 
-The sidebar's **New chat** button clears the conversation and the right panel.
+The sidebar's **New chat** button clears the conversation, the right panel and the history. **Hide details** collapses the right panel. While a turn runs, a status box lists each agent step as it finishes (`on_step`).
+
+**ProofAgent is an offline evaluation, not a per-query check.** The Evaluation views show the committed results of the last full run (`uv run doit eval`, then `uv run doit eval_summary`). Nothing scores individual user queries; the Critic and Router do that safety work at runtime.
 
 **Conversation history:** `run_agent` keeps no memory, so `run_turn()` in `app/pipeline.py` adds the last 2 turns
 of the chat to the transcript with the shared [agent/history.py](../../agent/history.py) (the same code the
@@ -116,7 +121,8 @@ faster-whisper 1.2.1, so it is pinned), `openai`, `pyttsx3`, and `pytest` as a d
 - **Streaming is energy-based:** silence detection uses a loudness threshold, so it may need tuning in
   a noisy room. Each utterance is transcribed once at the end, not word by word.
 - **Measured so far:** one 7.4 s recording transcribed on CPU with `small` in 5.2 s. Word error rate not measured.
-- **Not measured yet:** word error rate and OpenAI TTS latency. The offline voice has been run for real; OpenAI TTS
-  has not (no API key during development).
-- **No conversation memory:** each turn calls `run_agent` with only the latest transcript.
+- **End-to-end timing:** the first answer takes about 15 to 20 s once the app is warm (the MCP server loads the embedding model and reranker at start), and over a minute only on the first run after `uv sync` (80 s in the clean-machine test); later turns take about 5 to 10 s and refusals about 1 s ([setup.md](../setup.md)). ASR and TTS are a small part. OpenAI TTS has been run for real (an 11.8 s reply for a 24-word summary); offline pyttsx3 too. Word error rate and TTS latency are not measured.
+- **Conversation memory is a UI workaround:** `run_agent` is stateless; follow-ups work only because `run_turn()` adds earlier turns to the transcript (see above). History lives in the browser session and is lost on reload.
+- **Answer quality comes from the agent, not the UI:** the Critic gets up to 2 rewrites; if it still rejects, the app shows the cited template answer instead (the reason is in the agent steps, not an error box).
+- **Uploaded and recorded audio** is saved under `data/audio/uploads/` (gitignored).
 - **Lead-in length** (500 ms) is a guess; raise `TTS_LEAD_IN_MS` if the first word is still clipped.
