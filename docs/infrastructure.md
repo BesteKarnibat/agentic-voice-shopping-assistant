@@ -1,7 +1,7 @@
 # Infrastructure and open questions
 
 Project scope, tooling decisions, and the questions the team still has to close.
-This document will eventually move into the root README. The deliverables and owners are in [deliverables.md](../docs_assignment/deliverables.md). The schedule is in [task-planning.md](../docs_assignment/task-planning.md#schedule).
+This document will eventually move into the root README. The deliverables and owners are in [deliverables.md](assignment/deliverables.md). The schedule is in [task-planning.md](assignment/task-planning.md#schedule).
 
 Optional scope (reranker, streaming ASR/TTS) is out unless there is time left after Sat Nov 28.
 
@@ -45,7 +45,7 @@ Decide as a team and record the answer here.
 - [ ] Web-search API: Brave or Serper (Juan).
 - [ ] MCP transport: **stdio proposed** (Devanshu; the graph client and mock server use it). Waiting for Juan to confirm.
 - [ ] Vector store: FAISS or Chroma (Akshaj).
-- [x] Data slice of the Amazon dataset: **Toys & Games**. Contracts updated with age and safety-warning fields (see section 1.1 of [deliverables.md](../docs_assignment/deliverables.md)).
+- [x] Data slice of the Amazon dataset: **Toys & Games**. Contracts updated with age and safety-warning fields (see section 1.1 of [deliverables.md](assignment/deliverables.md)).
 
 **Interfaces not yet in `contracts/`**
 
