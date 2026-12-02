@@ -121,8 +121,8 @@ faster-whisper 1.2.1, so it is pinned), `openai`, `pyttsx3`, and `pytest` as a d
 - **Streaming is energy-based:** silence detection uses a loudness threshold, so it may need tuning in
   a noisy room. Each utterance is transcribed once at the end, not word by word.
 - **Measured so far:** one 7.4 s recording transcribed on CPU with `small` in 5.2 s. Word error rate not measured.
-- **End-to-end timing:** a full spoken turn took about 70-80 s on a laptop CPU, most of it in the agent (the first retrieval also loads the embedding model, about 45 s). ASR and TTS are a small part. OpenAI TTS has been run for real (an 11.8 s reply for a 24-word summary); offline pyttsx3 too. Word error rate and TTS latency are not measured.
+- **End-to-end timing:** the first answer takes about 15 to 20 s once the app is warm (the MCP server loads the embedding model and reranker at start), and over a minute only on the first run after `uv sync` (80 s in the clean-machine test); later turns take about 5 to 10 s and refusals about 1 s ([setup.md](../setup.md)). ASR and TTS are a small part. OpenAI TTS has been run for real (an 11.8 s reply for a 24-word summary); offline pyttsx3 too. Word error rate and TTS latency are not measured.
 - **Conversation memory is a UI workaround:** `run_agent` is stateless; follow-ups work only because `run_turn()` adds earlier turns to the transcript (see above). History lives in the browser session and is lost on reload.
-- **Answer quality comes from the agent, not the UI:** the Critic can reject an answer after two rewrites and the app then shows the last draft with the Critic's message as an error box.
+- **Answer quality comes from the agent, not the UI:** the Critic gets up to 2 rewrites; if it still rejects, the app shows the cited template answer instead (the reason is in the agent steps, not an error box).
 - **Uploaded and recorded audio** is saved under `data/audio/uploads/` (gitignored).
 - **Lead-in length** (500 ms) is a guess; raise `TTS_LEAD_IN_MS` if the first word is still clipped.
