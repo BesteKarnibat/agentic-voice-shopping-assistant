@@ -310,6 +310,7 @@ def rag_search(inp: RagSearchInput) -> RagSearchOutput:
         rating=None,
         min_age_years=meta.get("min_age_years"),
         max_age_years=meta.get("max_age_years"),
+        age_source=meta.get("age_source"),
         safety_warnings=warnings,
         features_snippet=meta.get("snippet"),
         score=round(score, 4),

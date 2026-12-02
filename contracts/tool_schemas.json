@@ -221,6 +221,19 @@
               "description": "Recommended maximum age, if stated.",
               "title": "Max Age Years"
             },
+            "age_source": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How the age grade was found: 'structured' (listing age field), 'text' (parsed from listing text) or 'unverified' (structured value under 1 year that the text does not confirm; may be a months/years typo). None means no age stated.",
+              "title": "Age Source"
+            },
             "safety_warnings": {
               "anyOf": [
                 {

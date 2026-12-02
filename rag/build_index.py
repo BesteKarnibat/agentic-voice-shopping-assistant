@@ -34,6 +34,8 @@ def metadata(r):
         m["min_age_years"] = float(r["min_age_years"])
     if pd.notna(r["max_age_years"]):
         m["max_age_years"] = float(r["max_age_years"])
+    if isinstance(r["age_source"], str):
+        m["age_source"] = r["age_source"]
     # Chroma metadata cannot hold lists: join warnings, rag_search splits them again
     if r["safety_warnings"] is not None and len(r["safety_warnings"]):
         m["safety_warnings"] = " | ".join(r["safety_warnings"])
