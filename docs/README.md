@@ -10,13 +10,13 @@ sections, replace every `TODO`, and delete guidance comments (`<!-- ... -->`) wh
 
 | Assignment item | File | Owner | Branch | Status |
 |-----------------|------|-------|--------|--------|
-| Data preprocessing and indexing | [components/data-rag.md](components/data-rag.md) | Akshaj | `feature/rag` | done |
+| Data preprocessing and indexing | [components/data-rag.md](components/data-rag.md) | Akshaj | `feature/rag` | final |
 | MCP server / tool schemas | [components/mcp.md](components/mcp.md) | Juan | `feature/mcp` | draft |
-| LangGraph architecture | [components/langgraph.md](components/langgraph.md) | Devanshu | `feature/graph` | todo |
-| Setup, `.env.example`, run/build scripts | [components/setup.md](components/setup.md) | Devanshu | `feature/graph` | todo |
+| LangGraph architecture | [components/langgraph.md](components/langgraph.md) | Devanshu | `docs/langgraph-setup` | done |
+| Setup, `.env.example`, run/build scripts | [setup.md](setup.md) | Devanshu | `docs/langgraph-setup` | done |
 | Voice and UI usage | [components/voice-ui.md](components/voice-ui.md) | Alekhya | `feature/ui` | todo |
-| Safety considerations | [components/safety.md](components/safety.md) | Beste | `feature/eval` | todo |
-| Evaluation methodology | [components/evaluation.md](components/evaluation.md) | Beste | `feature/eval` | todo |
+| Safety considerations | [components/safety.md](components/safety.md) | Beste | `feature/eval` | done |
+| Evaluation methodology | [components/evaluation.md](components/evaluation.md) | Beste | `feature/eval` | done |
 
 Prompts are documented separately in [../prompts/README.md](../prompts/README.md) (mapped to nodes).
 Update the Status column here (`todo` → `draft` → `done`) in the same PR that changes the file.

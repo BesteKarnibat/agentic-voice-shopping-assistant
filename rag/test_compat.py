@@ -21,7 +21,7 @@ need_index = unittest.skipUnless(READY, "run `uv run doit preprocess index` firs
 INPUT_FIELDS = {"query", "top_k", "category", "brand", "min_price", "max_price", "min_rating", "child_age_years",
                 "exclude_features"}
 PRODUCT_FIELDS = {"doc_id", "sku", "title", "brand", "category", "price", "rating", "min_age_years", "max_age_years",
-                  "safety_warnings", "features_snippet", "score"}
+                  "age_source", "safety_warnings", "features_snippet", "score"}
 
 
 class ContractShapeTests(unittest.TestCase):
