@@ -11,7 +11,7 @@ sections, replace every `TODO`, and delete guidance comments (`<!-- ... -->`) wh
 | Assignment item | File | Owner | Branch | Status |
 |-----------------|------|-------|--------|--------|
 | Data preprocessing and indexing | [components/data-rag.md](components/data-rag.md) | Akshaj | `feature/rag` | final |
-| MCP server / tool schemas | [components/mcp.md](components/mcp.md) | Juan | `feature/mcp` | draft |
+| MCP server / tool schemas | [components/mcp.md](components/mcp.md) | Juan | `feature/mcp` | done |
 | LangGraph architecture | [components/langgraph.md](components/langgraph.md) | Devanshu | `docs/langgraph-setup` | done |
 | Setup, `.env.example`, run/build scripts | [setup.md](setup.md) | Devanshu | `docs/langgraph-setup` | done |
 | Voice and UI usage | [components/voice-ui.md](components/voice-ui.md) | Alekhya | `feature/ui` | todo |
