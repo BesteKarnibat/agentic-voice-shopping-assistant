@@ -665,14 +665,14 @@
   <section class="slide" data-id="A1" data-budget="0" data-appendix>
     <span class="badge k apx-tag">APPENDIX</span>
     <p class="eyebrow rise">A1 · Agentic RAG · Akshaj</p>
-    <h2 class="rise d1">A private catalog, cleaned once, searched four ways</h2>
-    <div class="ctx-hd rise d2"><b>All chunks</b><span>6</span></div>
+    <h2 class="rise d1">A private catalog, cleaned once, searched with four signals</h2>
+    <div class="ctx-hd rise d2"><b>Pipeline</b><span>6 steps, one vector per product (no chunking)</span></div>
     <div class="ctxgrid">
       <div class="card ctx rise d2"><div class="hd"><b>Data slice</b><span class="sz">6,662 products</span></div>
         <p>Amazon Product Dataset 2020, Toys &amp; Games: 67% of the file, 97% with price and features, 20 subcategories.</p>
         <div class="srcline"><span class="badge g">CSV</span>promptcloud/amazon-product-dataset-2020</div></div>
       <div class="card ctx rise d3"><div class="hd"><b>Cleaning rule</b><span class="sz">no rows dropped</span></div>
-        <p>Unknown is <code>None</code>, never 0 or "unknown". Ages parsed from structured fields and text; months-vs-years typos resolved or flagged.</p>
+        <p>Unknown is <code>None</code>, never 0 or "unknown". Missing brand and SKU recovered from other fields. Ages parsed from structured fields and text; months-vs-years typos corrected or flagged in <code>age_source</code>.</p>
         <div class="srcline"><span class="badge k">PY</span>rag/preprocess.py</div></div>
       <div class="card ctx rise d4"><div class="hd"><b>Index</b><span class="sz">97 MB · 65 s build</span></div>
         <p>One vector per product with <code>bge-base-en-v1.5</code> (local, 768-d), stored in Chroma with metadata for filtering.</p>
@@ -681,10 +681,10 @@
         <p>Vector top-50 + BM25 top-30 on title and brand, +0.05 title-match bonus, then a cross-encoder reranks the best 20.</p>
         <div class="srcline"><span class="badge k">PY</span>rag/search.py</div></div>
       <div class="card ctx rise d4"><div class="hd"><b>Filters</b><span class="sz">never emptied by wording</span></div>
-        <p>Price, child age, brand (speech-tolerant), category, excluded features. An unmatched category is reported, not applied.</p>
-        <div class="srcline"><span class="badge b">JSON</span>contracts/tool_schemas.json</div></div>
+        <p>Price, child age (products with no stated age are kept), brand (speech-tolerant), category, excluded features. An unmatched category is reported, not applied. <code>min_rating</code> is not applied: the catalog has no ratings.</p>
+        <div class="srcline"><span class="badge k">PY</span>rag/search.py</div></div>
       <div class="card ctx rise d5"><div class="hd"><b>Retrieval results</b><span class="sz">exact doc_id hits</span></div>
-        <p>34 queries: recall@1 <b>0.88</b>, MRR <b>0.94</b>, filters never violated. 600 products, feature-only: recall@1 0.47 → <b>0.69</b>.</p>
+        <p>34 queries: recall@1 <b>0.88</b>, MRR <b>0.94</b>, filters never violated. 600 products, feature-only queries: recall@1 0.47 → <b>0.69</b> after tuning (generated queries, likely optimistic; 28 hand-written: <b>0.93</b>).</p>
         <div class="srcline"><span class="badge k">MD</span>docs/components/data-rag.md §7</div></div>
     </div>
   </section>
